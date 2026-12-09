@@ -71,6 +71,8 @@ export interface Plant {
   traits?: PlantTraits;
   /** Photo sous licence libre (Wikimedia Commons…), avec attribution obligatoire. */
   photo?: PlantPhoto;
+  /** Champs remplis par une valeur par défaut faute de donnée (ex. pH d'une plante importée) : affichés « estimé ». */
+  estimated?: string[];
   /** Provenance des données (champ par champ côté base ; ici source globale du seed). */
   source: string;
 }
@@ -83,7 +85,7 @@ export interface PlantPhoto {
   author: string;
   license: string;
   licenseUrl?: string;
-  source: 'wikimedia-commons' | 'tela-botanica' | 'gbif' | 'user';
+  source: 'wikimedia-commons' | 'tela-botanica' | 'gbif' | 'permapeople' | 'user';
 }
 
 export type Pollination = 'SELF' | 'PARTIAL' | 'CROSS' | 'DIOECIOUS';

@@ -259,7 +259,41 @@ function buildCtx(req: GuildRequest, profile: GuildProfile): { ctx: Ctx; pool: P
   const minArea = Math.max(0, ...seed.map((id) => footprint(byId.get(id)!)));
   const area = Math.max(req.areaM2 ?? 60, minArea);
   const { prefs, assocWeight } = profileContext(profile, req.categories);
-  return { ctx: { byId, idx: req.index, siteScore, prefs, assocWeight, area }, pool, seed };
+  const ctx: Ctx = { byId, idx: req.index, siteScore, prefs, assocWeight, area };
+  return { ctx, pool: preselect(pool, seed, ctx), seed };
+}
+
+/** Candidats gardés par strate quand la base est grande : la recherche reste rapide sur téléphone. */
+export const CANDIDATES_PER_STRATUM = 40;
+
+/**
+ * Présélection : sur une grande base (milliers de plantes importées), la recherche ne teste pas tous les candidats
+ * à chaque étape. Chaque plante reçoit un score a priori (adaptation au terrain, catégorie souhaitée, fonctions clés,
+ * associations avec les plantes imposées, fiche vérifiée) et on garde les meilleures de chaque strate.
+ */
+function preselect(pool: Plant[], seed: string[], ctx: Ctx): Plant[] {
+  if (pool.length <= CANDIDATES_PER_STRATUM * 7) return pool;
+  const prior = (p: Plant) => {
+    let s = ((ctx.siteScore.get(p.id) ?? 70) - 60) / 20;
+    s += Math.max(0, ...p.categories.map((c) => ctx.prefs.get(c) ?? 0));
+    s += 2 * p.functions.filter((f) => KEY_FUNCTIONS.includes(f)).length;
+    for (const id of seed) s += ctx.idx.value(id, p.id) * ctx.assocWeight;
+    if (p.estimated?.length) s -= 1; // fiche importée avec des valeurs estimées : à score égal, la fiche vérifiée passe devant
+    return s;
+  };
+  const byStratum = new Map<Stratum, { p: Plant; s: number }[]>();
+  for (const p of pool) {
+    if (seed.includes(p.id)) continue;
+    const list = byStratum.get(p.strata[0]) ?? [];
+    list.push({ p, s: prior(p) });
+    byStratum.set(p.strata[0], list);
+  }
+  const kept = pool.filter((p) => seed.includes(p.id));
+  for (const list of byStratum.values()) {
+    list.sort((a, b) => b.s - a.s || a.p.id.localeCompare(b.p.id));
+    kept.push(...list.slice(0, CANDIDATES_PER_STRATUM).map((x) => x.p));
+  }
+  return kept;
 }
 
 /** Optimise une guilde pour un profil donné (beam search). */

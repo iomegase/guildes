@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Text } from '@/components/AppText';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { Camera, Map, Marker, type CameraRef } from '@maplibre/maplibre-react-native';
@@ -166,7 +167,7 @@ export default function Localiser() {
 }
 
 const styles = StyleSheet.create({
-  panel: { maxHeight: '55%', backgroundColor: C.bg, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
+  panel: { maxHeight: '55%', backgroundColor: '#FFFFFF', borderTopLeftRadius: 20, borderTopRightRadius: 20 },
   pin: { width: 22, height: 22, borderRadius: 11, backgroundColor: C.bad, borderWidth: 3, borderColor: '#fff' },
   attrib: { position: 'absolute', bottom: 4, right: 6, fontSize: 10, color: '#fff', textShadowColor: '#000', textShadowRadius: 2 },
   input: { minHeight: 52, borderRadius: 12, borderWidth: 1, borderColor: C.border, backgroundColor: '#fff', paddingHorizontal: 14, fontSize: 16 },

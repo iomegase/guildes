@@ -5,7 +5,8 @@
  * Sur mobile natif, l'écran utilise MapLibre (localiser.tsx) ; ce composant n'est importé que par localiser.web.tsx.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { Image, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Text } from '@/components/AppText';
 import { IGN_STYLE } from '@/lib/env';
 
 const TILE = 256;

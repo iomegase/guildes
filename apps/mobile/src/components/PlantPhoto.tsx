@@ -1,4 +1,5 @@
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/AppText';
 import { Image } from 'expo-image';
 import type { Plant, Stratum } from '@guildes/engine';
 import { C } from './theme';
@@ -49,7 +50,7 @@ export function PlantHero({ plant }: { plant: Plant }) {
       <Image source={{ uri: ph.url }} style={styles.hero} contentFit="cover" cachePolicy="disk" transition={200} accessibilityLabel={plant.common} />
       <Pressable onPress={() => Linking.openURL(ph.pageUrl)}>
         <Text style={styles.credit} numberOfLines={2}>
-          Photo : {ph.author} · {ph.license} · {ph.source === 'wikimedia-commons' ? 'Wikimedia Commons' : ph.source} ↗
+          Photo : {ph.author} · {ph.license}{ph.source === 'wikimedia-commons' ? ' · Wikimedia Commons' : ph.source === 'permapeople' ? '' : ` · ${ph.source}`} ↗
         </Text>
       </Pressable>
     </View>

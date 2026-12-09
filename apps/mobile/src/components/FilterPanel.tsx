@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '@/components/AppText';
 import type { Category, PlantFunction } from '@guildes/engine';
 import { C, Card, Chip, ToggleRow } from './ui';
 import { useApp } from '@/lib/store';

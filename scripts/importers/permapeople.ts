@@ -1,103 +1,121 @@
 /**
- * Permapeople — fiches permaculture (API bêta sur demande, ou export JSON).
- * Usage :
- *   npx tsx scripts/importers/permapeople.ts --file ./downloads/permapeople.json
- *   PERMAPEOPLE_KEY_ID=… PERMAPEOPLE_KEY_SECRET=… npx tsx scripts/importers/permapeople.ts --api
- *
- * Chaque fiche Permapeople contient un nom scientifique et une liste de paires clé/valeur (`data`).
- * Les clés ci-dessous sont celles attendues ; vérifier sur un échantillon et adapter KEYS au besoin.
- * Licence : à vérifier avant toute redistribution ou usage commercial.
+ * Permapeople — environ 9 000 fiches permaculture (API, clé gratuite pour un usage non commercial).
+ * Usage : npx tsx scripts/importers/permapeople.ts [--refresh] [--fetch-only]
+ *   Clé dans le fichier .env de la racine (jamais versionné) : PERMAPEOPLE_KEY_ID, PERMAPEOPLE_KEY_SECRET.
+ *   Les réponses sont mises en cache dans packages/data/imports/permapeople/ (--refresh pour retélécharger).
+ * Noms français : Wikidata (CC0), par nom latin, mis en cache aussi.
+ * Licence des données : CC BY-SA 4.0, attribution « Permapeople.org » obligatoire.
+ * Conversion des fiches : permapeople-lib.ts (testée).
  */
-import { readFileSync } from 'node:fs';
-import type { Light, Stratum } from '@guildes/engine';
-import { ImportedPlant, writeOverlay } from './common';
-
-const KEYS = {
-  light: 'Light requirement',
-  water: 'Water requirement',
-  usda: 'USDA Hardiness zone',
-  layer: 'Layer',
-  height: 'Height',
-  width: 'Width',
-  ph: 'Soil pH',
-  edible: 'Edible',
-  growth: 'Growth',
-  nfix: 'Nitrogen fixer',
-};
-
-interface PPPlant {
-  scientific_name?: string;
-  name?: string;
-  data?: { key: string; value: string }[];
-}
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { writeOverlay } from './common';
+import { binomial } from '../../packages/data/src/merge';
+import { photoOf, toRecord, type PPPlant } from './permapeople-lib';
 
 const API = 'https://permapeople.org/api';
-
+const CACHE = resolve(__dirname, '../../packages/data/imports/permapeople');
+/** Télécharge toutes les fiches (pagination par curseur last_id), avec cache local : un 2e lancement ne refait pas les appels. */
 async function fetchAll(): Promise<PPPlant[]> {
+  const cache = resolve(CACHE, 'raw.json');
+  if (existsSync(cache) && !process.argv.includes('--refresh')) return JSON.parse(readFileSync(cache, 'utf8'));
+  loadEnv();
   const id = process.env.PERMAPEOPLE_KEY_ID;
   const secret = process.env.PERMAPEOPLE_KEY_SECRET;
-  if (!id || !secret) throw new Error('PERMAPEOPLE_KEY_ID et PERMAPEOPLE_KEY_SECRET requis');
+  if (!id || !secret) throw new Error('PERMAPEOPLE_KEY_ID et PERMAPEOPLE_KEY_SECRET requis (fichier .env à la racine)');
   const out: PPPlant[] = [];
   let lastId = 0;
-  for (;;) {
-    const res = await fetch(`${API}/plants?last_id=${lastId}`, { headers: { 'x-permapeople-key-id': id, 'x-permapeople-key-secret': secret } });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const body = (await res.json()) as { plants: (PPPlant & { id: number })[] };
-    if (!body.plants?.length) break;
+  for (let page = 1; ; page++) {
+    let body: { plants: PPPlant[]; pagination: { has_more: boolean; last_id: number; total: number } } | undefined;
+    for (let attempt = 1; !body; attempt++) {
+      const res = await fetch(`${API}/plants?last_id=${lastId}`, { headers: { 'x-permapeople-key-id': id, 'x-permapeople-key-secret': secret } }).catch(() => undefined);
+      if (res?.ok) body = await res.json();
+      else if (attempt >= 5) throw new Error(`HTTP ${res?.status ?? 'réseau'} (page ${page})`);
+      else await new Promise((r) => setTimeout(r, 2000 * attempt));
+    }
     out.push(...body.plants);
-    lastId = body.plants[body.plants.length - 1].id;
+    process.stdout.write(`\r${out.length}/${body.pagination.total} fiches`);
+    if (!body.pagination.has_more || !body.plants.length) break;
+    lastId = body.pagination.last_id;
     await new Promise((r) => setTimeout(r, 300)); // respect de l'API
   }
+  console.log();
+  mkdirSync(dirname(cache), { recursive: true });
+  writeFileSync(cache, JSON.stringify(out));
   return out;
 }
 
-const range = (v: string) => v.match(/[\d.]+/g)?.map(Number) ?? [];
-
-function toRecord(p: PPPlant): ImportedPlant | undefined {
-  if (!p.scientific_name) return undefined;
-  const d = new Map((p.data ?? []).map((x) => [x.key, x.value]));
-  const rec: ImportedPlant = { latin: p.scientific_name, common: p.name };
-  const light = d.get(KEYS.light)?.toLowerCase();
-  if (light) {
-    const l: Light[] = [];
-    if (light.includes('full sun')) l.push('SUN');
-    if (light.includes('partial')) l.push('PART');
-    if (light.includes('shade') && !light.includes('partial')) l.push('SHADE');
-    if (l.length) rec.light = l;
+/** Lit le fichier .env de la racine (sans dépendance) : la clé n'est jamais versionnée. */
+function loadEnv() {
+  const f = resolve(__dirname, '../../.env');
+  if (!existsSync(f)) return;
+  for (const line of readFileSync(f, 'utf8').split('\n')) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
   }
-  const water = d.get(KEYS.water)?.toLowerCase();
-  if (water) rec.water = (water.includes('wet') ? 5 : water.includes('moist') ? 3 : water.includes('dry') ? 2 : 3) as ImportedPlant['water'];
-  const z = range(d.get(KEYS.usda) ?? '');
-  if (z.length) rec.usdaMin = Math.min(...z);
-  const ph = range(d.get(KEYS.ph) ?? '');
-  if (ph.length >= 2) [rec.phMin, rec.phMax] = [Math.min(...ph), Math.max(...ph)];
-  const h = range(d.get(KEYS.height) ?? '');
-  if (h.length) rec.height = Math.max(...h);
-  const w = range(d.get(KEYS.width) ?? '');
-  if (w.length) rec.width = Math.max(...w);
-  const layer = d.get(KEYS.layer)?.toLowerCase() ?? '';
-  const map: [string, Stratum][] = [
-    ['canopy', 'CANOPY'],
-    ['sub-canopy', 'SUBCANOPY'],
-    ['understory', 'SUBCANOPY'],
-    ['shrub', 'SHRUB'],
-    ['herb', 'HERBACEOUS'],
-    ['ground', 'GROUNDCOVER'],
-    ['root', 'RHIZOSPHERE'],
-    ['climber', 'CLIMBER'],
-    ['vine', 'CLIMBER'],
-  ];
-  const st = map.filter(([k]) => layer.includes(k)).map(([, v]) => v);
-  if (st.length) rec.strata = [...new Set(st)];
-  if ((d.get(KEYS.nfix) ?? '').toLowerCase().startsWith('y')) rec.functions = ['NITROGEN_FIXER'];
-  return rec;
+}
+
+/**
+ * Noms français par nom latin (Wikidata : libellé français s'il diffère du nom latin, sinon nom vernaculaire P1843).
+ * Requêtes SPARQL par lots de 150, cache local : seuls les noms jamais demandés sont interrogés.
+ */
+async function frenchNames(latins: string[]): Promise<Record<string, string | null>> {
+  const path = resolve(CACHE, 'fr-names.json');
+  const cache: Record<string, string | null> = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {};
+  const todo = [...new Set(latins)].filter((l) => !(l in cache));
+  for (let i = 0; i < todo.length; i += 150) {
+    const batch = todo.slice(i, i + 150);
+    const values = batch.map((l) => JSON.stringify(l)).join(' ');
+    const query = `SELECT ?name ?label ?common WHERE { VALUES ?name { ${values} } ?item wdt:P225 ?name .
+      OPTIONAL { ?item rdfs:label ?label FILTER(lang(?label) = "fr") }
+      OPTIONAL { ?item wdt:P1843 ?common FILTER(lang(?common) = "fr") } }`;
+    let rows: { name: { value: string }; label?: { value: string }; common?: { value: string } }[] | undefined;
+    for (let attempt = 1; !rows; attempt++) {
+      const res = await fetch('https://query.wikidata.org/sparql', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/sparql-results+json', 'User-Agent': 'GuildesApp-importer/0.6' },
+        body: new URLSearchParams({ query }),
+      }).catch(() => undefined);
+      if (res?.ok) rows = ((await res.json()) as { results: { bindings: typeof rows } }).results.bindings;
+      else if (attempt >= 4) throw new Error(`Wikidata HTTP ${res?.status ?? 'réseau'}`);
+      else await new Promise((r) => setTimeout(r, 5000 * attempt));
+    }
+    for (const l of batch) cache[l] = null;
+    for (const r of rows!) {
+      const latin = r.name.value;
+      const label = r.label?.value;
+      const pick = label && label.toLowerCase() !== latin.toLowerCase() ? label : r.common?.value;
+      if (pick && !cache[latin]) cache[latin] = pick.charAt(0).toUpperCase() + pick.slice(1);
+    }
+    process.stdout.write(`\rnoms français : ${Math.min(i + 150, todo.length)}/${todo.length}`);
+    mkdirSync(CACHE, { recursive: true });
+    writeFileSync(path, JSON.stringify(cache));
+    await new Promise((r) => setTimeout(r, 1000)); // service partagé : on reste discret
+  }
+  if (todo.length) console.log();
+  return cache;
 }
 
 async function main() {
-  const fileIdx = process.argv.indexOf('--file');
-  const plants: PPPlant[] = fileIdx > 0 ? JSON.parse(readFileSync(process.argv[fileIdx + 1], 'utf8')) : await fetchAll();
-  const records = plants.map(toRecord).filter((r): r is ImportedPlant => !!r);
-  writeOverlay({ source: 'permapeople', licence: 'à vérifier', importedAt: new Date().toISOString(), records });
+  const plants = await fetchAll();
+  if (process.argv.includes('--fetch-only')) return;
+  const latins = plants.filter((p) => p.type !== 'Variety' && p.scientific_name).map((p) => p.scientific_name!.trim());
+  const fr = await frenchNames(latins);
+  // Sans nom français connu : le nom latin (compris des pépiniéristes), plutôt que le nom anglais.
+  const records = plants.map((p) => toRecord(p, p.scientific_name ? (fr[p.scientific_name.trim()] ?? p.scientific_name.trim()) : undefined)).filter((r) => !!r);
+  const named = records.filter((r) => fr[r.latin]).length;
+  console.log(`${records.length} fiches retenues sur ${plants.length} (${named} avec nom français) · ${new Set(records.map((r) => binomial(r.latin))).size} espèces distinctes`);
+  writeOverlay({ source: 'permapeople', licence: 'CC BY-SA 4.0 (Permapeople.org)', importedAt: new Date().toISOString(), records });
+
+  // Photos : utilisées par build:data pour les plantes sans photo Wikimedia (dont l'auteur est connu, donc prioritaire).
+  const photos: Record<string, { url: string; pageUrl: string }> = {};
+  for (const p of plants) {
+    const ph = p.scientific_name && photoOf(p);
+    if (ph && !photos[binomial(p.scientific_name!)]) photos[binomial(p.scientific_name!)] = ph;
+  }
+  const photosPath = resolve(CACHE, '../permapeople-photos.json');
+  writeFileSync(photosPath, JSON.stringify({ importedAt: new Date().toISOString(), licence: 'CC BY-SA 4.0 (Permapeople.org)', items: photos }));
+  console.log(`${Object.keys(photos).length} photos Permapeople → ${photosPath}`);
 }
 
 main().catch((e) => {

@@ -41,7 +41,8 @@
           "locationWhenInUsePermission": "Localiser votre terrain pour calculer altitude, climat et exposition."
         }
       ],
-      "@maplibre/maplibre-react-native"
+      "@maplibre/maplibre-react-native",
+      "expo-font"
     ],
     "scheme": "guildes",
     "experiments": {

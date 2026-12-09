@@ -7,7 +7,8 @@
  *  - un champ curé n'est remplacé que si la source est « préférée » ; sinon seuls les champs vides sont complétés ;
  *  - `traits` est fusionné champ par champ ;
  *  - toute valeur hors bornes est rejetée et signalée, sans bloquer le reste de la fiche ;
- *  - plante inconnue : ajoutée si strate, pH min < max et hauteur sont valides ; id unique tiré du binôme ;
+ *  - plante inconnue : ajoutée si strate et hauteur sont valides ; pH absent → plage de jardin 5,5-7,5 (« défaut »),
+ *    pH à moitié renseigné ou incohérent → rejet ; id unique tiré du binôme ;
  *  - provenance conservée champ par champ ; les plantes d'entrée ne sont jamais modifiées.
  */
 import { STRATA, type Plant, type PlantTraits } from '@guildes/engine';
@@ -196,12 +197,14 @@ function enrich(p: Plant, fields: Partial<Plant>, source: string, preferred: boo
 
 function createPlant(latin: string, key: string, f: Partial<Plant>, source: string, ids: Set<string>): { plant: Plant; defaulted: string[] } | string {
   if (!f.strata) return 'plante inconnue sans strate valide : non ajoutée';
-  if (f.phMin == null || f.phMax == null || f.phMin >= f.phMax) return 'plante inconnue sans plage de pH valide : non ajoutée';
+  if ((f.phMin == null) !== (f.phMax == null) || (f.phMin != null && f.phMax != null && f.phMin >= f.phMax)) return 'plante inconnue sans plage de pH valide : non ajoutée';
   if (f.height == null) return 'plante inconnue sans hauteur valide : non ajoutée';
   const slug = key.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   let id = slug;
   for (let i = 2; ids.has(id); i++) id = `${slug}-${i}`;
   const defaults: Partial<Plant> = {
+    phMin: 5.5,
+    phMax: 7.5,
     common: latin,
     family: 'Inconnue',
     categories: [],
@@ -222,8 +225,6 @@ function createPlant(latin: string, key: string, f: Partial<Plant>, source: stri
     id,
     latin,
     strata: f.strata,
-    phMin: f.phMin,
-    phMax: f.phMax,
     height: f.height,
     source,
   } as Plant;

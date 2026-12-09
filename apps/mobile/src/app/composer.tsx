@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import { PanResponder, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { PanResponder, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Text } from '@/components/AppText';
 import Svg, { Circle, Line } from 'react-native-svg';
 import { router, useLocalSearchParams } from 'expo-router';
 import { suggestNext, type Stratum } from '@guildes/engine';
@@ -58,9 +59,7 @@ export default function Composer() {
   const sel = selected ? PLANT_BY_ID.get(selected) : undefined;
 
   return (
-    <Screen>
-      <H>{guild.name}</H>
-      <Muted>Glissez les plantes pour les placer · cercle = emprise adulte · ~{Math.round(guild.areaM2)} m²</Muted>
+    <Screen hero={{ title: guild.name, lead: `Glissez les plantes pour les placer. Cercle = emprise adulte, environ ${Math.round(guild.areaM2)} m².` }}>
 
       <View style={{ width: size, height: size, alignSelf: 'center' }}>
         <Svg width={size} height={size}>

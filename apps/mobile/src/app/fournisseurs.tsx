@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Text } from '@/components/AppText';
 import { useLocalSearchParams } from 'expo-router';
 import {
   ACCESS_LABEL_FR,
@@ -62,8 +63,15 @@ export default function Fournisseurs() {
   const flat: SupplierMatch[] = useMemo(() => findSuppliers(SUPPLIERS, { ...q, plant }), [plant, bioOnly, openPol, zone, site, postalCoords, sortBy]);
 
   return (
-    <Screen>
-      {guild ? <H>Liste d’achats · {guild.name}</H> : plant ? <H>Où acheter : {plant.common}</H> : <H>Pépinières et semenciers</H>}
+    <Screen
+      hero={
+        guild
+          ? { title: 'Liste', light: 'd’achats', lead: guild.name }
+          : plant
+            ? { title: 'Où acheter', light: plant.common, lead: 'Pépinières et semenciers qui la proposent, au plus près.' }
+            : undefined
+      }
+    >
       <TextInput style={styles.input} placeholder="Votre code postal (ex. 15270)" keyboardType="number-pad" maxLength={5} value={cpText} onChangeText={onPostal} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Chip label="Plus proches d’abord" active={sortBy === 'distance'} onPress={() => setSortBy('distance')} />

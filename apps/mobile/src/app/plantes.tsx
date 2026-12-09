@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
-import { FlatList, ScrollView, Text, View } from 'react-native';
+import { FlatList, ScrollView, View } from 'react-native';
+import { Text } from '@/components/AppText';
 import { router } from 'expo-router';
 import { matchByStratum, STRATA, STRATUM_LABEL_FR, type Stratum } from '@guildes/engine';
 import { FilterPanel } from '@/components/FilterPanel';
-import { C, Chip, Muted, PlantLine, ScoreBadge, ToggleRow } from '@/components/ui';
+import { C, Chip, Muted, PageHero, PlantLine, ScoreBadge, ToggleRow } from '@/components/ui';
+import { ROUTE_SECTION } from '@/components/section';
 import { PLANTS } from '@/lib/data';
 import { siteConditions, useApp } from '@/lib/store';
 
@@ -21,8 +23,9 @@ export default function Plantes() {
   const okCount = (s: Stratum) => byStratum[s].filter((r) => r.status !== 'excluded').length;
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <ScrollView horizontal style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, padding: 12 }} showsHorizontalScrollIndicator={false}>
+    <View style={{ flex: 1, backgroundColor: '#FFFFFF' }}>
+      <PageHero {...ROUTE_SECTION.plantes.hero!} />
+      <ScrollView horizontal style={{ flexGrow: 0, flexShrink: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 14 }} showsHorizontalScrollIndicator={false}>
         {STRATA.map((s) => (
           <Chip key={s} label={`${STRATUM_LABEL_FR[s]} (${okCount(s)})`} active={stratum === s} onPress={() => setStratum(s)} />
         ))}

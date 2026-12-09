@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '@/components/AppText';
 import { completeness, evaluatePlant, monthNameFr, plantingWindow, STRATUM_LABEL_FR } from '@guildes/engine';
 import { BigButton, C, Card, H, Muted, Pill, Screen } from '@/components/ui';
 import { PlantHero } from '@/components/PlantPhoto';
@@ -23,6 +24,7 @@ export default function PlantSheet() {
   const [allCompanions, setAllCompanions] = useState(false);
   const p = PLANT_BY_ID.get(id);
   if (!p) return <Screen><Muted>Plante inconnue.</Muted></Screen>;
+  const est = (field: string) => !!p.estimated?.includes(field);
   const cond = siteConditions(site, soil);
   const fit = cond ? evaluatePlant(p, cond, filters) : undefined;
   const neighbors = RELATIONS.neighbors(p.id)
@@ -33,19 +35,15 @@ export default function PlantSheet() {
   const antagonists = neighbors.filter((n) => n.e.type === 'ANTAGONIST');
 
   return (
-    <Screen>
+    <Screen hero={{ title: p.common, lead: `${p.latin} · ${p.family}` }}>
       <PlantHero plant={p} />
-      <H>{p.common}</H>
-      <Muted>
-        {p.latin} · {p.family}
-      </Muted>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Pill label="Strate" value={p.strata.map((s) => STRATUM_LABEL_FR[s]).join(', ')} />
-        <Pill label="pH" value={`${p.phMin} – ${p.phMax}`} />
-        <Pill label="Eau" value={`${p.water}/5`} />
-        <Pill label="Rusticité" value={p.lifecycle === 'PERENNIAL' ? `zone ${p.usdaMin}` : p.lifecycle === 'ANNUAL' ? 'annuelle' : 'bisannuelle'} />
+        <Pill label={est('phMin') ? 'pH (estimé)' : 'pH'} value={`${p.phMin} – ${p.phMax}`} />
+        <Pill label={est('water') ? 'Eau (estimée)' : 'Eau'} value={`${p.water}/5`} />
+        <Pill label={est('usdaMin') ? 'Rusticité (estimée)' : 'Rusticité'} value={p.lifecycle === 'PERENNIAL' ? `zone ${p.usdaMin}` : p.lifecycle === 'ANNUAL' ? 'annuelle' : 'bisannuelle'} />
         <Pill label="Taille adulte" value={`${p.height} × ${p.width} m`} />
-        <Pill label="Lumière" value={p.light.map((l) => LIGHT[l]).join(', ')} />
+        <Pill label={est('light') ? 'Lumière (estimée)' : 'Lumière'} value={p.light.map((l) => LIGHT[l]).join(', ')} />
         {p.altMax ? <Pill label="Altitude max" value={`${p.altMax} m`} /> : null}
         {p.traits?.pollination ? <Pill label="Pollinisation" value={POL[p.traits.pollination]} /> : null}
         {p.traits?.rootDepth ? <Pill label="Racines" value={ROOT[p.traits.rootDepth]} /> : null}
@@ -88,7 +86,14 @@ export default function PlantSheet() {
       ))}
       <BigButton title="Où acheter" variant="secondary" onPress={() => router.push({ pathname: '/fournisseurs', params: { plant: p.id } })} />
       <BigButton title="Construire une guilde autour" onPress={() => router.push({ pathname: '/pivot', params: { id: p.id } })} />
-      <Muted>Source : {p.source}</Muted>
+      <Muted>Source : {sourceLabel(p.source)}</Muted>
+      {p.estimated?.length ? <Muted>Les valeurs « estimées » manquent dans la source : une valeur courante au jardin les remplace en attendant mieux.</Muted> : null}
     </Screen>
   );
+}
+
+/** Libellé de la source, avec l'attribution exigée par la licence. */
+function sourceLabel(source: string): string {
+  if (source === 'permapeople') return 'Permapeople.org, licence CC BY-SA 4.0 (nom français : Wikidata)';
+  return source;
 }

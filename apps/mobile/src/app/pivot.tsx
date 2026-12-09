@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
+import { Text } from '@/components/AppText';
 import { router, useLocalSearchParams } from 'expo-router';
 import { gardenProduction, proposeGuilds, STRATUM_LABEL_FR, type GuildProposal } from '@guildes/engine';
 import { FilterPanel, FN_LABEL } from '@/components/FilterPanel';
@@ -60,9 +61,7 @@ export default function Pivot() {
           <H>Plante pivot : {pivot.common}</H>
           <Muted>{pivot.latin}</Muted>
         </Card>
-      ) : (
-        <Muted>Choisissez une plante : l’app propose des guildes complètes autour d’elle, en maximisant les associations.</Muted>
-      )}
+      ) : null}
 
       <FilterPanel hasSite={!!site} />
       {busy ? <ActivityIndicator size="large" color={C.primary} /> : null}

@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DATA_VERSION, FOOD, PAIRS, PLANTS as CURATED, RULES, SUPPLIERS } from '../src';
-import { DEFAULT_PROVENANCE, isPlantOverlay, mergePlants, type PlantOverlay } from '../src/merge';
+import { binomial, DEFAULT_PROVENANCE, isPlantOverlay, mergePlants, type PlantOverlay } from '../src/merge';
 
 const root = resolve(__dirname, '../../..');
 const importsDir = resolve(root, 'packages/data/imports');
@@ -20,6 +20,11 @@ const overlays: PlantOverlay[] = existsSync(importsDir)
       .filter(isPlantOverlay)
   : [];
 const { plants: PLANTS, provenance, report } = mergePlants(CURATED, overlays);
+// Champs remplis par défaut à l'import : l'app les affiche « estimé » et la fiabilité en tient compte.
+for (const p of PLANTS) {
+  const est = Object.entries(provenance[p.id] ?? {}).filter(([, s]) => s === DEFAULT_PROVENANCE).map(([k]) => k);
+  if (est.length) p.estimated = est;
+}
 const licenceOf = new Map<string, string>(overlays.map((o) => [o.source, o.licence]));
 if (overlays.length) {
   console.log(
@@ -54,8 +59,22 @@ if (existsSync(photosPath)) {
   const { items } = JSON.parse(readFileSync(photosPath, 'utf8')) as { items: Record<string, (typeof PLANTS)[number]['photo']> };
   let n = 0;
   for (const p of PLANTS) if (items[p.id]) { p.photo = items[p.id]; n++; }
-  console.log(`Photos : ${n}/${PLANTS.length}`);
+  console.log(`Photos Wikimedia : ${n}/${PLANTS.length}`);
 }
+// Secours : photo de la fiche Permapeople (scripts/importers/permapeople.ts), créditée à Permapeople.org.
+const ppPhotosPath = resolve(root, 'packages/data/imports/permapeople-photos.json');
+if (existsSync(ppPhotosPath)) {
+  const { items } = JSON.parse(readFileSync(ppPhotosPath, 'utf8')) as { items: Record<string, { url: string; pageUrl: string }> };
+  let n = 0;
+  for (const p of PLANTS) {
+    const ph = !p.photo && items[binomial(p.latin)];
+    if (!ph) continue;
+    p.photo = { ...ph, author: 'Permapeople.org', license: 'CC BY-SA 4.0', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/', source: 'permapeople' };
+    n++;
+  }
+  console.log(`Photos Permapeople (secours) : ${n}`);
+}
+console.log(`Plantes avec photo : ${PLANTS.filter((p) => p.photo).length}/${PLANTS.length}`);
 
 const bundle = { version: DATA_VERSION, generatedAt: new Date().toISOString(), plants: PLANTS, pairs: PAIRS, rules: RULES, food: FOOD, suppliers: SUPPLIERS };
 const bundlePath = resolve(root, 'apps/mobile/assets/data/plants-bundle.json');

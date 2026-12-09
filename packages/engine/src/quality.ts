@@ -1,13 +1,13 @@
 import type { Plant } from './types';
 
-/** Champs indispensables au filtrage et à l'optimisation. */
-const CRITICAL: ((p: Plant) => boolean)[] = [
-  (p) => p.strata.length > 0,
-  (p) => Number.isFinite(p.phMin) && Number.isFinite(p.phMax) && p.phMin < p.phMax,
-  (p) => p.usdaMin >= 1,
-  (p) => p.water >= 1 && p.water <= 5,
-  (p) => p.light.length > 0,
-  (p) => p.height > 0 && p.width > 0,
+/** Champs indispensables au filtrage et à l'optimisation (avec les champs qu'ils lisent). */
+const CRITICAL: [string[], (p: Plant) => boolean][] = [
+  [['strata'], (p) => p.strata.length > 0],
+  [['phMin', 'phMax'], (p) => Number.isFinite(p.phMin) && Number.isFinite(p.phMax) && p.phMin < p.phMax],
+  [['usdaMin'], (p) => p.usdaMin >= 1],
+  [['water'], (p) => p.water >= 1 && p.water <= 5],
+  [['light'], (p) => p.light.length > 0],
+  [['height', 'width'], (p) => p.height > 0 && p.width > 0],
 ];
 
 /** Champs complémentaires (traits). */
@@ -32,7 +32,10 @@ export interface Completeness {
 }
 
 export function completeness(p: Plant): Completeness {
-  const c = CRITICAL.filter((f) => f(p)).length / CRITICAL.length;
+  // Une valeur estimée (par défaut) compte pour moitié : la fiche reste utilisable mais moins fiable.
+  const est = new Set(p.estimated ?? []);
+  const present = CRITICAL.filter(([, f]) => f(p));
+  const c = present.reduce((sum, [fields]) => sum + (fields.some((k) => est.has(k)) ? 0.5 : 1), 0) / CRITICAL.length;
   const o = OPTIONAL.filter((f) => f(p)).length / OPTIONAL.length;
-  return { critical: c, score: Math.round((0.7 * c + 0.3 * o) * 100) / 100, usable: c === 1 };
+  return { critical: c, score: Math.round((0.7 * c + 0.3 * o) * 100) / 100, usable: present.length === CRITICAL.length };
 }

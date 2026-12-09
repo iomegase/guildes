@@ -108,6 +108,16 @@ describe('reconnaissance des fichiers d’import', () => {
 });
 
 describe('valeurs par défaut des plantes ajoutées', () => {
+  it('plante sans pH : plage de jardin standard 5,5-7,5, marquée « défaut » ; pH à moitié renseigné : rejet', () => {
+    const { plants, provenance, report } = mergePlants(
+      [],
+      [ov('permapeople', [{ latin: 'Mentha spicata', strata: ['HERBACEOUS'], height: 0.6 }, { latin: 'Mentha aquatica', strata: ['HERBACEOUS'], height: 0.6, phMin: 5 }])],
+    );
+    expect(plants.map((p) => [p.latin, p.phMin, p.phMax])).toEqual([['Mentha spicata', 5.5, 7.5]]);
+    expect(provenance['mentha-spicata']).toMatchObject({ phMin: 'défaut', phMax: 'défaut' });
+    expect(report.rejected.map((r) => r.latin)).toEqual(['Mentha aquatica']);
+  });
+
   it('sont marquées « défaut » dans la provenance', () => {
     const { provenance } = mergePlants([], [ov('baseflor', [{ latin: 'Alnus incana', strata: ['CANOPY'], phMin: 5, phMax: 7.5, height: 15, water: 4 }])]);
     expect(provenance['alnus-incana']).toMatchObject({ '*': 'baseflor', usdaMin: 'défaut', light: 'défaut' });

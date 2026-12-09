@@ -22,7 +22,8 @@ export function cleanAuthor(html: string | undefined): string {
 
 /** Erreur HTTP portant son statut, pour décider s'il faut réessayer. */
 export class HttpError extends Error {
-  constructor(public status: number, url: string) {
+  /** Délai demandé par le serveur (en-tête Retry-After), en millisecondes. */
+  constructor(public status: number, url: string, public retryAfterMs?: number) {
     super(`HTTP ${status} ${url}`);
   }
 }
@@ -38,7 +39,9 @@ export async function withRetry<T>(fn: () => Promise<T>, { tries = 4, baseMs = 2
     } catch (e) {
       const status = (e as { status?: number }).status;
       if (attempt >= tries || !RETRYABLE(status)) throw e;
-      await new Promise((r) => setTimeout(r, baseMs * 2 ** (attempt - 1)));
+      // On attend au moins ce que le serveur demande (429 + Retry-After), plafonné à 2 minutes.
+      const asked = Math.min((e as { retryAfterMs?: number }).retryAfterMs ?? 0, 120_000);
+      await new Promise((r) => setTimeout(r, Math.max(asked, baseMs * 2 ** (attempt - 1))));
     }
   }
 }

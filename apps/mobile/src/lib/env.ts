@@ -97,6 +97,16 @@ export async function geocode(q: string): Promise<GeocodeResult[]> {
   }));
 }
 
+/** Commune et département d'un point (géocodage inverse IGN), pour nommer le terrain. */
+export async function reversePlace(lon: number, lat: number): Promise<SitePlace | undefined> {
+  type FC = { features: { properties: { city?: string; context?: string } }[] };
+  const data = await getJson<FC>(`${IGN}/geocodage/reverse?lon=${lon}&lat=${lat}&limit=1`);
+  const p = data.features[0]?.properties;
+  if (!p?.city) return undefined;
+  // context : « 15, Cantal, Auvergne-Rhône-Alpes »
+  return { city: p.city, department: p.context?.split(',')[1]?.trim() };
+}
+
 // ---------------- Cadastre ----------------
 export interface ParcelResult {
   id: string;
@@ -196,9 +206,16 @@ export async function fetchSoilEstimate(lon: number, lat: number): Promise<{ ph?
 }
 
 // ---------------- Profil complet ----------------
+export interface SitePlace {
+  city: string;
+  department?: string;
+}
+
 export interface SiteProfile {
   lon: number;
   lat: number;
+  /** Commune du terrain (absente hors de France ou sans réseau). */
+  place?: SitePlace;
   altitude?: number;
   altitudeSource?: 'ign' | 'manual';
   slopeDeg?: number;
@@ -220,6 +237,8 @@ export async function computeSiteProfile(lon: number, lat: number): Promise<Site
   } catch (e) {
     errors.push(`Altitude/pente : ${(e as Error).message}`);
   }
+  // Le nom du terrain est un confort : un échec ne compte pas comme une erreur.
+  profile.place = await reversePlace(lon, lat).catch(() => undefined);
   try {
     const c = await fetchClimate(lon, lat, profile.altitude);
     profile.climate = c.summary;

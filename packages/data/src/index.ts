@@ -14,7 +14,7 @@ export const FOOD_BY_ID = new Map(FOOD.map((f) => [f.plantId, f]));
 export const PLANT_BY_ID = new Map(PLANTS.map((p) => [p.id, p]));
 export { parsePlantRow } from './plants';
 
-export const DATA_VERSION = '0.5.2';
+export const DATA_VERSION = '0.6.0';
 
 let cached: RelationIndex | null = null;
 export function getRelationIndex(): RelationIndex {

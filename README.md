@@ -34,13 +34,25 @@ npx expo run:android        # ou run:ios — build de développement
 **Expo Go ne suffit pas** : MapLibre est un module natif. Il faut un build de développement
 (`npx expo run:android|ios` en local, ou `npx eas-cli@latest build --profile development`).
 
+## Nouveau en v0.10 — 5 864 plantes (Permapeople) et nouvelle interface
+
+- **Base plantes : de 204 à 5 864 espèces.** Import de l'API [Permapeople](https://permapeople.org) (9 171 fiches, licence CC BY-SA 4.0, attribution affichée sur chaque fiche).
+  - `npx tsx scripts/importers/permapeople.ts` puis `npm run build:data`. Clé dans `.env` à la racine (`PERMAPEOPLE_KEY_ID`, `PERMAPEOPLE_KEY_SECRET`, jamais versionné) ; réponses en cache dans `packages/data/imports/permapeople/`.
+  - Conversion testée (`scripts/importers/permapeople-lib.ts`) : strate, eau et engorgement, lumière, rusticité, hauteur, fonctions (azote, couvre-sol, haie, médicinale), catégories, origine.
+  - Écartées : variétés, vivaces exotiques sans rusticité connue (souvent tropicales), fiches sans strate déductible ou sans hauteur.
+  - Les 204 fiches curées restent prioritaires ; Permapeople ne fait que compléter leurs champs vides.
+- **Noms français** via Wikidata (CC0) pour 1 612 espèces ; sinon le nom latin.
+- **Valeurs estimées** : le pH manque dans 99 % des fiches Permapeople. Il est remplacé par la plage de jardin courante 5,5–7,5, affichée « pH (estimé) » ; un champ estimé compte pour moitié dans la fiabilité de la fiche.
+- **Performance** : les règles d'association sont évaluées à la demande (17 ms au lieu de 2 s au démarrage) et la recherche de guildes présélectionne 40 candidats par strate (moins d'1 s au lieu de 10 à 15 s).
+- **Interface** : police Urbanist, icônes Lucide, une couleur par section, bandeau titre sur chaque écran, boutons Retour et Accueil dans l'en-tête.
+
 ## Nouveau en v0.9 — version web en ligne (M3)
 
 - **https://iomegase.github.io/guildes/** : publiée automatiquement par GitHub Actions à chaque push sur `main`
   (tests, puis `npm run build:web` dans `apps/mobile`, puis GitHub Pages). Le GPS fonctionne (https).
 - **Installable sur iPhone** : Safari → Partager → « Sur l'écran d'accueil » : l'app s'ouvre en plein écran.
 - Construction locale : `cd apps/mobile && npm run build:web` (dossier `dist/`). L'app est servie sous `/guildes` :
-  en développement, ouvrir http://localhost:8081/guildes/.
+  en développement, l’app reste servie à la racine (http://localhost:8081/).
 
 ## Nouveau en v0.8 — données fiabilisées (M2)
 

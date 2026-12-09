@@ -1,37 +1,66 @@
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View, type ViewStyle } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, View, type ViewStyle } from 'react-native';
 import { STRATUM_LABEL_FR, type MatchResult, type Plant } from '@guildes/engine';
+import { Text } from './AppText';
 import { PlantThumb } from './PlantPhoto';
-import { C } from './theme';
+import { useSection, type SectionInfo } from './section';
+import { C, F, HOME, SHADOW } from './theme';
 
 export { C };
 
-export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
+type Hero = NonNullable<SectionInfo['hero']>;
+
+/**
+ * Écran standard : bloc couleur de la section (titre en deux graisses, introduction), puis le contenu.
+ * hero : remplace celui de la section (titre dynamique : nom de la plante, de la guilde…) ; null : pas de bloc.
+ */
+export function Screen({ children, scroll = true, hero }: { children: ReactNode; scroll?: boolean; hero?: Hero | null }) {
+  const section = useSection();
+  const h = hero === undefined ? section.hero : hero;
   if (!scroll) return <View style={s.screen}>{children}</View>;
   return (
-    <ScrollView style={s.screen} contentContainerStyle={{ padding: 16, paddingBottom: 48, gap: 12 }}>
-      {children}
+    <ScrollView style={s.screen} contentContainerStyle={{ paddingBottom: 48 }}>
+      {h ? <PageHero {...h} /> : null}
+      <View style={{ padding: 20, paddingTop: h ? 22 : 16, gap: 12 }}>{children}</View>
     </ScrollView>
   );
 }
 
+/** Bloc couleur sous l'en-tête, coin bas-gauche arrondi comme l'accueil. */
+export function PageHero({ title, light, lead, children }: Hero & { children?: ReactNode }) {
+  const { bg, text } = useSection();
+  return (
+    <View style={[s.hero, { backgroundColor: bg }]}>
+      <Text style={[s.heroTitle, { color: text }]} accessibilityRole="header">
+        {title}
+        {light ? <Text style={{ fontFamily: F.regular }}> {light}</Text> : null}
+      </Text>
+      {lead ? <Text style={[s.heroLead, { color: text, opacity: 0.88 }]}>{lead}</Text> : null}
+      {children}
+    </View>
+  );
+}
+
 export function BigButton({ title, onPress, variant = 'primary', disabled, style }: { title: string; onPress: () => void; variant?: 'primary' | 'secondary'; disabled?: boolean; style?: ViewStyle }) {
+  const { bg, text } = useSection();
+  const primary = variant === 'primary';
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
       disabled={disabled}
-      style={({ pressed }) => [s.btn, variant === 'secondary' && s.btnSecondary, (pressed || disabled) && { opacity: 0.6 }, style]}
+      style={({ pressed }) => [s.btn, primary ? { backgroundColor: bg } : s.btnSecondary, (pressed || disabled) && { opacity: 0.6 }, style]}
     >
-      <Text style={[s.btnText, variant === 'secondary' && { color: C.primary }]}>{title}</Text>
+      <Text style={[s.btnText, { color: primary ? text : HOME.ink }]}>{title}</Text>
     </Pressable>
   );
 }
 
 export function Chip({ label, active, onPress }: { label: string; active?: boolean; onPress?: () => void }) {
+  const { bg, text } = useSection();
   return (
-    <Pressable onPress={onPress} style={[s.chip, active && { backgroundColor: C.primary }]}>
-      <Text style={[s.chipText, active && { color: C.primaryText }]}>{label}</Text>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: !!active }} style={[s.chip, active && { backgroundColor: bg }]}>
+      <Text style={[s.chipText, active && { color: text }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -49,23 +78,25 @@ export function Muted({ children }: { children: ReactNode }) {
 }
 
 export function ToggleRow({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+  const { bg } = useSection();
   return (
     // Toute la ligne est touchable (pas seulement le petit interrupteur) ; l'interrupteur ne reçoit pas le toucher
     // lui-même, sinon le même appui le basculerait deux fois.
     <Pressable style={s.toggle} onPress={() => onChange(!value)} accessibilityRole="switch" accessibilityState={{ checked: value }} accessibilityLabel={label}>
       <Text style={[s.toggleLabel, { flex: 1 }]}>{label}</Text>
       <View pointerEvents="none">
-        <Switch value={value} trackColor={{ true: C.primary }} />
+        <Switch value={value} trackColor={{ true: bg }} />
       </View>
     </Pressable>
   );
 }
 
+/** Tuile de chiffre, comme celles de l'accueil (altitude, zone…). */
 export function Pill({ label, value }: { label: string; value: string }) {
   return (
     <View style={s.pill}>
-      <Text style={s.pillLabel}>{label}</Text>
       <Text style={s.pillValue}>{value}</Text>
+      <Text style={s.pillLabel}>{label}</Text>
     </View>
   );
 }
@@ -96,24 +127,27 @@ export function PlantLine({ plant, right, sub, onPress }: { plant: Plant; right?
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: C.bg },
-  btn: { minHeight: 56, borderRadius: 14, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
-  btnSecondary: { backgroundColor: 'transparent', borderWidth: 2, borderColor: C.primary },
-  btnText: { color: C.primaryText, fontSize: 18, fontWeight: '700' },
-  chip: { minHeight: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: C.chip, justifyContent: 'center' },
-  chipText: { color: C.text, fontSize: 15, fontWeight: '600' },
-  card: { backgroundColor: C.card, borderRadius: 16, padding: 14, borderWidth: 1, borderColor: C.border, gap: 8 },
-  h: { fontSize: 20, fontWeight: '800', color: C.text },
-  muted: { fontSize: 14, color: C.muted },
+  screen: { flex: 1, backgroundColor: '#FFFFFF' },
+  hero: { borderBottomLeftRadius: 40, paddingHorizontal: 24, paddingTop: 8, paddingBottom: 26, gap: 10 },
+  heroTitle: { fontFamily: F.bold, fontSize: 34, lineHeight: 38, letterSpacing: -0.5 },
+  heroLead: { fontFamily: F.medium, fontSize: 15, lineHeight: 22, maxWidth: 520 },
+  btn: { minHeight: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  btnSecondary: { backgroundColor: HOME.cardBg },
+  btnText: { fontFamily: F.bold, fontSize: 17 },
+  chip: { minHeight: 40, paddingHorizontal: 14, borderRadius: 14, backgroundColor: HOME.cardBg, justifyContent: 'center' },
+  chipText: { fontFamily: F.semibold, fontSize: 15, color: HOME.ink },
+  card: { backgroundColor: HOME.cardBg, borderRadius: 20, padding: 16, gap: 8, ...SHADOW.card },
+  h: { fontFamily: F.bold, fontSize: 20, color: HOME.ink },
+  muted: { fontFamily: F.medium, fontSize: 14, lineHeight: 20, color: HOME.muted },
   toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 },
-  toggleLabel: { fontSize: 16, color: C.text },
-  pill: { backgroundColor: C.card, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 12, borderWidth: 1, borderColor: C.border },
-  pillLabel: { fontSize: 12, color: C.muted },
-  pillValue: { fontSize: 16, fontWeight: '700', color: C.text },
-  badge: { minWidth: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  badgeText: { color: '#fff', fontWeight: '800', fontSize: 16 },
+  toggleLabel: { fontFamily: F.medium, fontSize: 16, color: HOME.ink },
+  pill: { backgroundColor: '#FFFFFF', borderRadius: 18, paddingVertical: 10, paddingHorizontal: 14, alignItems: 'center', gap: 2, ...SHADOW.tile },
+  pillLabel: { fontFamily: F.medium, fontSize: 12, color: HOME.muted },
+  pillValue: { fontFamily: F.bold, fontSize: 17, color: HOME.ink },
+  badge: { minWidth: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  badgeText: { color: '#fff', fontFamily: F.bold, fontSize: 16 },
   plantLine: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, minHeight: 56 },
-  plantName: { fontSize: 17, fontWeight: '700', color: C.text },
-  latin: { fontSize: 13, fontStyle: 'italic', color: C.muted },
-  sub: { fontSize: 13, color: C.text, marginTop: 2 },
+  plantName: { fontFamily: F.bold, fontSize: 17, color: HOME.ink },
+  latin: { fontFamily: F.regular, fontSize: 13, fontStyle: 'italic', color: HOME.muted },
+  sub: { fontFamily: F.medium, fontSize: 13, color: HOME.ink, marginTop: 2 },
 });

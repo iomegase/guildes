@@ -201,3 +201,30 @@ describe('conseils : plan de compost', () => {
     expect(compostPlan({ bedsM2: 20, trees: 1, shrubs: 2 })).toHaveLength(4);
   });
 });
+
+describe('grande base (milliers de plantes importées)', () => {
+  it('relations et guildes restent rapides, le pivot est gardé, les règles s’appliquent toujours', () => {
+    const strata = ['CANOPY', 'SUBCANOPY', 'SHRUB', 'HERBACEOUS', 'GROUNDCOVER', 'CLIMBER', 'RHIZOSPHERE'] as const;
+    const many: Plant[] = [P('pommier')];
+    for (let i = 0; i < 5000; i++)
+      many.push(
+        P(`p${i}`, {
+          latin: `Genus${i % 300} sp${i}`,
+          strata: [strata[i % 7]],
+          width: 0.5 + (i % 5),
+          functions: i % 11 === 0 ? ['NITROGEN_FIXER'] : [],
+          categories: i % 4 === 0 ? ['FRUITIER'] : [],
+        }),
+      );
+    const t0 = performance.now();
+    const index = new RelationIndex(many, [], [
+      { from: { fn: 'NITROGEN_FIXER' }, to: { category: 'FRUITIER', woody: true }, type: 'COMPANION', strength: 2, confidence: 'OBSERVED', mechanism: 'azote' },
+    ]);
+    expect(performance.now() - t0).toBeLessThan(500);
+    expect(index.get('p0', 'pommier')?.mechanism).toBe('azote'); // p0 : fixateur d'azote, pommier : fruitier ligneux
+    const t1 = performance.now();
+    const guilds = proposeGuilds({ plants: many, index, pivotId: 'pommier' });
+    expect(performance.now() - t1).toBeLessThan(5000);
+    for (const g of guilds) expect(g.members.some((m) => m.plant.id === 'pommier')).toBe(true);
+  });
+});

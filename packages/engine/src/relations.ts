@@ -36,52 +36,64 @@ export function matches(p: Plant, s: Selector): boolean {
 /**
  * Index symétrique des relations : paires explicites (prioritaires) puis règles génériques.
  * Une paire explicite remplace toute règle pour le même couple.
+ *
+ * Les règles ne sont pas déroulées en paires (des millions avec une base de plusieurs milliers de plantes) :
+ * chaque plante reçoit un masque des côtés de règle qu'elle satisfait, et l'arête d'un couple est calculée à la demande.
  */
 export class RelationIndex {
-  private edges = new Map<string, Map<string, Edge>>();
+  private pairs = new Map<string, Map<string, Edge>>();
+  private fromMask = new Map<string, number[]>();
+  private toMask = new Map<string, number[]>();
+  private ruleEdges: Edge[];
 
-  constructor(private plants: Plant[], pairs: PlantRelation[], rules: RelationRule[]) {
-    const ids = new Set(plants.map((p) => p.id));
-    for (const rule of rules) {
-      const from = plants.filter((p) => matches(p, rule.from));
-      const to = plants.filter((p) => matches(p, rule.to));
-      for (const a of from)
-        for (const b of to) {
-          if (a.id === b.id) continue;
-          this.put(a.id, b.id, { ...rule, origin: 'rule' }, false);
-        }
+  constructor(private plants: Plant[], pairs: PlantRelation[], private rules: RelationRule[]) {
+    this.ruleEdges = rules.map((r) => ({ type: r.type, strength: r.strength, mechanism: r.mechanism, confidence: r.confidence, origin: 'rule' as const }));
+    for (const p of plants) {
+      this.fromMask.set(p.id, rules.map((r) => (matches(p, r.from) ? 1 : 0)));
+      this.toMask.set(p.id, rules.map((r) => (matches(p, r.to) ? 1 : 0)));
     }
+    const ids = new Set(plants.map((p) => p.id));
     for (const r of pairs) {
       if (!ids.has(r.a) || !ids.has(r.b)) continue;
-      this.put(r.a, r.b, { type: r.type, strength: r.strength, mechanism: r.mechanism, confidence: r.confidence, origin: 'pair' }, true);
+      const e: Edge = { type: r.type, strength: r.strength, mechanism: r.mechanism, confidence: r.confidence, origin: 'pair' };
+      for (const [x, y] of [
+        [r.a, r.b],
+        [r.b, r.a],
+      ]) {
+        if (!this.pairs.has(x)) this.pairs.set(x, new Map());
+        this.pairs.get(x)!.set(y, e);
+      }
     }
   }
 
-  private put(a: string, b: string, e: Edge, override: boolean) {
-    for (const [x, y] of [
-      [a, b],
-      [b, a],
-    ]) {
-      if (!this.edges.has(x)) this.edges.set(x, new Map());
-      const m = this.edges.get(x)!;
-      const prev = m.get(y);
-      if (!prev || override) {
-        m.set(y, e);
-        continue;
-      }
-      // Entre deux règles : un antagonisme l'emporte, sinon la plus forte.
-      if (prev.origin === 'pair') continue;
-      if (e.type === 'ANTAGONIST' && prev.type === 'COMPANION') m.set(y, e);
-      else if (e.type === prev.type && e.strength * CONFIDENCE_WEIGHT[e.confidence] > prev.strength * CONFIDENCE_WEIGHT[prev.confidence]) m.set(y, e);
+  /** Arête issue des règles : un antagonisme l'emporte sur un compagnonnage, sinon la plus forte (ordre des règles). */
+  private ruleEdge(a: string, b: string): Edge | undefined {
+    if (a === b) return undefined;
+    const fa = this.fromMask.get(a), ta = this.toMask.get(a), fb = this.fromMask.get(b), tb = this.toMask.get(b);
+    if (!fa || !ta || !fb || !tb) return undefined;
+    let best: Edge | undefined;
+    for (let i = 0; i < this.ruleEdges.length; i++) {
+      if (!((fa[i] && tb[i]) || (fb[i] && ta[i]))) continue;
+      const e = this.ruleEdges[i];
+      if (!best) best = e;
+      else if (e.type === 'ANTAGONIST' && best.type === 'COMPANION') best = e;
+      else if (e.type === best.type && e.strength * CONFIDENCE_WEIGHT[e.confidence] > best.strength * CONFIDENCE_WEIGHT[best.confidence]) best = e;
     }
+    return best;
   }
 
   get(a: string, b: string): Edge | undefined {
-    return this.edges.get(a)?.get(b);
+    return this.pairs.get(a)?.get(b) ?? this.ruleEdge(a, b);
   }
 
   neighbors(a: string): [string, Edge][] {
-    return [...(this.edges.get(a)?.entries() ?? [])];
+    const out: [string, Edge][] = [];
+    const explicit = this.pairs.get(a);
+    for (const p of this.plants) {
+      const e = explicit?.get(p.id) ?? this.ruleEdge(a, p.id);
+      if (e) out.push([p.id, e]);
+    }
+    return out;
   }
 
   /** Valeur signée d'une paire : positif = bénéfique. */

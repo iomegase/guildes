@@ -28,6 +28,18 @@ describe('importeur photos — règles', () => {
     expect(r).toBe('ok');
     expect(calls).toBe(3);
   });
+  it('respecte le délai demandé par le serveur (Retry-After)', async () => {
+    let calls = 0;
+    const t0 = Date.now();
+    await withRetry(
+      async () => {
+        if (++calls < 2) throw Object.assign(new Error('HTTP 429'), { status: 429, retryAfterMs: 120 });
+        return 'ok';
+      },
+      { tries: 3, baseMs: 1 },
+    );
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(110);
+  });
   it('réessaie après une coupure réseau (pas de statut HTTP)', async () => {
     let calls = 0;
     const r = await withRetry(

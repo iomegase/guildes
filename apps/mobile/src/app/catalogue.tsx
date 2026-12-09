@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Text } from '@/components/AppText';
 import { router } from 'expo-router';
 import {
   countActiveCriteria,
@@ -13,7 +14,8 @@ import {
   type Stratum,
 } from '@guildes/engine';
 import { CATEGORY_LABEL, FN_LABEL } from '@/components/FilterPanel';
-import { BigButton, C, Chip, Muted, PlantLine, ToggleRow } from '@/components/ui';
+import { BigButton, C, Chip, Muted, PageHero, PlantLine, ToggleRow } from '@/components/ui';
+import { ROUTE_SECTION } from '@/components/section';
 import { PLANTS } from '@/lib/data';
 
 const CATEGORIES: Category[] = ['FRUITIER', 'LEGUME', 'PPAM', 'SERVICE', 'ORNEMENT'];
@@ -54,6 +56,10 @@ export default function Catalogue() {
 
   const header = (
     <View style={{ gap: 10, marginBottom: 8 }}>
+      {/* Bloc couleur pleine largeur malgré la marge de la liste */}
+      <View style={{ marginHorizontal: -16, marginTop: -16, marginBottom: 8 }}>
+        <PageHero {...ROUTE_SECTION.catalogue.hero!} />
+      </View>
       <TextInput
         style={styles.input}
         placeholder="Rechercher une plante (nom ou latin)…"
@@ -133,7 +139,7 @@ export default function Catalogue() {
 
   return (
     <FlatList
-      style={{ flex: 1, backgroundColor: C.bg }}
+      style={{ flex: 1, backgroundColor: '#FFFFFF' }}
       data={list}
       keyExtractor={(p) => p.id}
       contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
