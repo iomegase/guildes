@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Text } from '@/components/AppText';
 import { router, useLocalSearchParams } from 'expo-router';
 import { autonomyReport, FOOD_GROUP_LABEL_FR, FOOD_GROUPS, gardenProduction, proposeGuilds, STRATUM_LABEL_FR, type GuildProfile, type GuildProposal } from '@guildes/engine';
@@ -122,10 +122,26 @@ export default function Pivot() {
                     {m.plant.common} <Text style={styles.stratum}>· {STRATUM_LABEL_FR[m.plant.strata[0]]}</Text>
                   </Text>
                   {pos.length ? (
-                    <Text style={styles.partners}>
-                      ↔ {pos.slice(0, 3).map((p) => `${p.common} (${p.mechanism})`).join(' · ')}
-                      {pos.length > 3 ? ` · +${pos.length - 3}` : ''}
-                    </Text>
+                    <View style={styles.partnerList}>
+                      {pos.slice(0, 3).map((p) => {
+                        const pl = PLANT_BY_ID.get(p.id);
+                        return (
+                          <Pressable
+                            key={p.id}
+                            style={({ pressed }) => [styles.partner, pressed && { opacity: 0.5 }]}
+                            onPress={() => router.push({ pathname: '/plante/[id]', params: { id: p.id } })}
+                            accessibilityRole="link"
+                            accessibilityLabel={`Fiche : ${p.common}`}
+                          >
+                            {pl ? <PlantThumb plant={pl} size={26} /> : null}
+                            <Text style={styles.partners} numberOfLines={2}>
+                              <Text style={styles.partnerName}>{p.common}</Text> · {p.mechanism}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                      {pos.length > 3 ? <Text style={styles.more}>et {pos.length - 3} autre{pos.length > 4 ? 's' : ''} association{pos.length > 4 ? 's' : ''}</Text> : null}
+                    </View>
                   ) : null}
                   </View>
                 </View>
@@ -182,5 +198,9 @@ const styles = StyleSheet.create({
   member: { paddingVertical: 6, borderTopWidth: 1, borderTopColor: C.border },
   memberName: { fontSize: 16, fontWeight: '700', color: C.text },
   stratum: { fontWeight: '400', color: C.muted, fontSize: 13 },
-  partners: { fontSize: 13, color: C.text, marginTop: 2 },
+  partners: { fontSize: 13, color: C.text, flex: 1 },
+  partnerName: { fontWeight: '700', textDecorationLine: 'underline' },
+  partnerList: { gap: 4, marginTop: 4 },
+  partner: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 },
+  more: { fontSize: 13, color: C.muted, marginLeft: 34 },
 });

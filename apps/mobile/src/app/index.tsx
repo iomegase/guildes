@@ -44,7 +44,7 @@ export default function Home() {
     ? { title: 'Analyser mon terrain', href: '/localiser' as Href }
     : soil.ph == null
       ? { title: 'Renseigner le sol', href: '/sol' as Href }
-      : { title: 'Voir les plantes adaptées', href: '/plantes' as Href };
+      : { title: 'Voir les plantes adaptées à votre sol', href: '/plantes' as Href };
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: '#FFFFFF' }} contentContainerStyle={{ flexGrow: 1 }}>

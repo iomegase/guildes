@@ -56,6 +56,20 @@ export function BigButton({ title, onPress, variant = 'primary', disabled, style
   );
 }
 
+/** Bouton compact d'action dans une liste : contour et texte à la couleur de la section, lisible sur une carte grise. */
+export function SmallButton({ title, onPress }: { title: string; onPress: () => void }) {
+  const { bg } = useSection();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [s.smallBtn, { borderColor: bg }, pressed && { backgroundColor: bg + '22' }]}
+    >
+      <Text style={[s.smallBtnText, { color: bg }]}>{title}</Text>
+    </Pressable>
+  );
+}
+
 export function Chip({ label, active, onPress }: { label: string; active?: boolean; onPress?: () => void }) {
   const { bg, text } = useSection();
   return (
@@ -133,6 +147,8 @@ const s = StyleSheet.create({
   heroLead: { fontFamily: F.medium, fontSize: 15, lineHeight: 22, maxWidth: 520 },
   btn: { minHeight: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
   btnSecondary: { backgroundColor: HOME.cardBg },
+  smallBtn: { minHeight: 40, borderRadius: 20, borderWidth: 2, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
+  smallBtnText: { fontFamily: F.bold, fontSize: 14 },
   btnText: { fontFamily: F.bold, fontSize: 17 },
   chip: { minHeight: 40, paddingHorizontal: 14, borderRadius: 14, backgroundColor: HOME.cardBg, justifyContent: 'center' },
   chipText: { fontFamily: F.semibold, fontSize: 15, color: HOME.ink },

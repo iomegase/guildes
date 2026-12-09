@@ -83,3 +83,23 @@ describe('calcul d’autonomie', () => {
     expect(y8.production.byGroup.FRUIT).toBeGreaterThan(y1.production.byGroup.FRUIT);
   });
 });
+
+describe('cartes des manques', () => {
+  it('une carte par groupe manquant, fiches vérifiées d’abord, jamais d’aquatique ni de nom latin estimé', async () => {
+    const { gapCards } = await import('@guildes/engine');
+    const r = autonomyReport({ comp: { plants: [], beds: [] }, plants: PLANT_BY_ID, food: FOOD_BY_ID, year: 10, people: 2, level: 0.3 });
+    const cards = gapCards(r, PLANTS, FOOD_BY_ID);
+    const groups = cards.filter((c) => c.kind === 'GROUP');
+    expect(groups.length).toBe(r.gaps.length);
+    for (const c of groups) {
+      expect(c.missingKg).toBeGreaterThan(0);
+      expect(c.coverAll).toBeGreaterThan(0);
+      expect(c.options[0].food.estimated).toBeFalsy();
+      for (const o of c.options) {
+        expect(o.plant.water).toBeLessThan(5);
+        if (o.food.estimated) expect(o.plant.common.toLowerCase()).not.toBe(o.plant.latin.toLowerCase());
+        expect(o.gain).toBeGreaterThan(0);
+      }
+    }
+  });
+});

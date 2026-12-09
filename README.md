@@ -34,6 +34,15 @@ npx expo run:android        # ou run:ios — build de développement
 **Expo Go ne suffit pas** : MapLibre est un module natif. Il faut un build de développement
 (`npx expo run:android|ios` en local, ou `npx eas-cli@latest build --profile development`).
 
+## Nouveau en v0.14 — écran Autonomie plus clair
+
+- **Trois étapes** : « Votre jardin » (guildes et potager, kilos de chaque culture), « Couverture de vos besoins », « Ce qui manque ».
+- **Une carte par manque** : couverture actuelle, kilos manquants, trois plantes avec leur apport (« 10 m² ≈ 21 kg par an · +51 % de vos besoins »), boutons « Ajouter au potager » ou « Construire une guilde », et la quantité qui comblerait tout. Carte « Période creuse » pour les mois sans récolte fraîche.
+- **Suggestions plus fiables** (`gapCards`) : fiches vérifiées d'abord, classées par récolte réelle ; jamais de plante aquatique, ni d'estimation sans nom français ou avec mise en garde de toxicité ; cultures basses (même vivaces) au potager, arbres et arbustes en guilde.
+- « Planches et clairières (MSV) » devient « Potager ».
+- Propositions de guilde : vignettes et liens vers les fiches pour les associations de chaque plante.
+- Accueil : « Voir les plantes adaptées à votre sol ».
+
 ## Nouveau en v0.13 — guildes nourricières
 
 - **Profil « Nourricière »** dans « Partir d'une plante » : favorise la production utile, les groupes d'aliments qui manquent à l'objectif d'autonomie du foyer (poids 1,2 si non couvert, 0,2 si couvert, évalués à 10 ans), la conservation et des récoltes étalées sur l'année. Garde les règles d'une vraie guilde (strates, associations, terrain).

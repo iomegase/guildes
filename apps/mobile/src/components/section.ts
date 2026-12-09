@@ -19,7 +19,7 @@ export const ROUTE_SECTION: Record<string, SectionInfo> = {
   catalogue: { color: 'rust', hero: { title: 'Catalogue', light: 'des plantes', lead: 'Cherchez par nom, filtrez par usage, strate ou besoins.' } },
   'plante/[id]': { color: 'rust' },
   'mes-guildes': { color: 'indigo', hero: { title: 'Mes', light: 'guildes', lead: 'Vos compositions, enregistrées sur cet appareil.' } },
-  autonomie: { color: 'plum', hero: { title: 'Autonomie', light: 'alimentaire', lead: 'Ce que vos guildes et vos planches peuvent nourrir, année après année.' } },
+  autonomie: { color: 'plum', hero: { title: 'Autonomie', light: 'alimentaire', lead: 'Ce que vos guildes et votre potager peuvent nourrir, et ce qui manque encore.' } },
   conseils: { color: 'slate', hero: { title: 'Conseils', light: 'et calendrier', lead: 'Amendements, travaux et récoltes, mois par mois.' } },
   fournisseurs: { color: 'taupe', hero: { title: 'Pépinières', light: 'et semenciers', lead: 'Où acheter plants et semences, au plus près de chez vous.' } },
 };

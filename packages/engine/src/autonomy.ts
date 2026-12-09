@@ -67,6 +67,14 @@ export function plantAreaM2(p: Plant): number {
   return Math.min(4, Math.max(0.05, Math.PI * (p.width / 2) ** 2));
 }
 
+/** Place d'un pied cultivé en planche (m²) : au moins 0,25 m² (4 pieds au m²), l'espacement dépasse la largeur de la plante. */
+export function bedSpacingM2(p: Plant): number {
+  return Math.max(0.25, plantAreaM2(p));
+}
+
+/** Strates cultivées en planche (potager) plutôt qu'en guilde. */
+const BED_STRATA = new Set(['HERBACEOUS', 'GROUNDCOVER', 'RHIZOSPHERE']);
+
 export function maturityFactor(plant: Plant, year: number): number {
   if (plant.lifecycle !== 'PERENNIAL') return 1;
   const m = Math.max(1, plant.yearsToMaturity);
@@ -117,7 +125,7 @@ export function gardenProduction(
     const p = plants.get(plantId);
     if (!f || !p || qty <= 0) return;
     // Une plante en planche dont la donnée est « par plante » : densité approximée par l'emprise.
-    const perUnit = f.unit === unit ? qty : unit === 'M2' ? qty / plantAreaM2(p) : qty * plantAreaM2(p);
+    const perUnit = f.unit === unit ? qty : unit === 'M2' ? qty / bedSpacingM2(p) : qty * plantAreaM2(p);
     const kg = perUnit * f.yieldKg * f.edibleFraction * maturityFactor(p, year);
     if (kg <= 0) return;
     const n: Nutrients = {
@@ -247,4 +255,95 @@ export function suggestForGaps(report: AutonomyReport, plants: Plant[], food: Ma
       });
   }
   return [...out.values()];
+}
+
+/** Une plante proposée pour combler un manque, avec une quantité de départ et son apport. */
+export interface GapOption {
+  plant: Plant;
+  food: FoodData;
+  /** Quantité proposée : 10 m² pour une culture au m², 1 pied sinon. */
+  qty: number;
+  unit: 'PLANT' | 'M2';
+  /** Récolte de cette quantité à maturité (kg comestibles). */
+  kg: number;
+  /** Part des besoins du groupe couverte par cette quantité (0-1), si un nombre de personnes est donné. */
+  gain?: number;
+  /** Mois de disponibilité qui tombent en soudure (carte « soudure »). */
+  soudureMonths?: number[];
+}
+
+/** Un manque à combler : un groupe d'aliments sous 80 % des besoins, ou la période de soudure. */
+export interface GapCard {
+  kind: 'GROUP' | 'SOUDURE';
+  group?: FoodGroup;
+  /** Couverture actuelle du groupe (0-1). */
+  coverage?: number;
+  /** Ce qu'il manque pour atteindre l'objectif (kg/an). */
+  missingKg?: number;
+  options: GapOption[];
+  /** Quantité de la 1re option qui comblerait tout le manque (m² ou pieds). */
+  coverAll?: number;
+}
+
+/**
+ * Une plante est-elle une suggestion présentable ? Pas d'aquatique ; une fiche estimée doit avoir un nom français
+ * et pas de mise en garde de toxicité (sinon : marsilée, plantes sauvages obscures…).
+ */
+export function isPresentableFood(p: Plant, f: FoodData): boolean {
+  if (p.water >= 5) return false;
+  if (!f.estimated) return true;
+  const latin = p.latin.toLowerCase();
+  const common = p.common.toLowerCase();
+  return !p.traits?.toxicity && !latin.startsWith(common) && !common.startsWith(latin.split(' ').slice(0, 2).join(' '));
+}
+
+/** Quantité de départ : 10 m² de potager pour les cultures basses (même vivaces : fraisier, topinambour), 1 pied pour un arbre, un arbuste, une grimpante. */
+function optionFor(p: Plant, f: FoodData, need?: number): GapOption {
+  const inBed = f.unit === 'M2' || BED_STRATA.has(p.strata[0]);
+  const qty = inBed ? 10 : 1;
+  const perUnit = f.yieldKg * f.edibleFraction * (inBed && f.unit === 'PLANT' ? 1 / bedSpacingM2(p) : 1);
+  const kg = perUnit * qty;
+  return { plant: p, food: f, qty, unit: inBed ? 'M2' : 'PLANT', kg, gain: need ? kg / need : undefined };
+}
+
+/**
+ * Les manques du foyer, une carte par manque, avec les meilleures plantes pour chacun :
+ * fiches vérifiées d'abord (classées par kg par m² d'emprise), estimations seulement pour compléter.
+ */
+export function gapCards(report: AutonomyReport, plants: Plant[], food: Map<string, FoodData>, perGroup = 3, allowed?: (p: Plant) => boolean): GapCard[] {
+  // Classement : récolte de la quantité proposée (1 pied ou 10 m²), c'est-à-dire ce que l'action apporte vraiment.
+  const cands = plants
+    .map((p) => ({ p, f: food.get(p.id) }))
+    .filter((x): x is { p: Plant; f: FoodData } => !!x.f && isPresentableFood(x.p, x.f) && (!allowed || allowed(x.p)))
+    .map(({ p, f }) => ({ p, f, kgPerM2: optionFor(p, f).kg }));
+  const best = <T extends { f: FoodData }>(list: T[], key: (x: T) => number) => {
+    const sorted = [...list].sort((a, b) => key(b) - key(a));
+    const verified = sorted.filter((x) => !x.f.estimated);
+    return [...verified, ...sorted.filter((x) => x.f.estimated)].slice(0, perGroup);
+  };
+  const cards: GapCard[] = [];
+  for (const g of report.gaps) {
+    const need = report.needs?.byGroup[g];
+    const options = best(cands.filter((c) => c.f.group === g), (c) => c.kgPerM2).map((c) => optionFor(c.p, c.f, need));
+    if (!options.length) continue;
+    const missingKg = need != null ? Math.max(0, need - report.production.byGroup[g]) : undefined;
+    const o = options[0];
+    const perUnit = o.kg / o.qty;
+    const coverAll = missingKg && perUnit > 0 ? (o.unit === 'M2' ? Math.ceil(missingKg / perUnit / 5) * 5 : Math.ceil(missingKg / perUnit)) : undefined;
+    cards.push({ kind: 'GROUP', group: g, coverage: report.coverage?.byGroup[g], missingKg, options, coverAll });
+  }
+  if (report.soudure.length) {
+    const soudure = new Set(report.soudure);
+    const fresh = cands
+      .filter((c) => c.f.group === 'FRUIT' || c.f.group === 'LEGUME')
+      .map((c) => {
+        const months = availabilityMonths(c.f);
+        const inS = months.filter((m) => soudure.has(m));
+        return { ...c, inS, s: c.kgPerM2 * (inS.length / Math.max(1, months.length)) };
+      })
+      .filter((c) => c.inS.length > 0);
+    const options = best(fresh, (c) => c.s).map((c) => ({ ...optionFor(c.p, c.f, report.needs?.byGroup[c.f.group]), soudureMonths: c.inS }));
+    if (options.length) cards.push({ kind: 'SOUDURE', options });
+  }
+  return cards;
 }
