@@ -167,7 +167,8 @@ export const RULES: RelationRule[] = [
   { from: { fn: 'NITROGEN_FIXER' }, to: { category: 'LEGUME' }, type: 'COMPANION', strength: 1, confidence: 'TRADITIONAL', mechanism: 'fixation d’azote' },
   { from: { fn: 'DYNAMIC_ACCUMULATOR' }, to: { category: 'FRUITIER', woody: true }, type: 'COMPANION', strength: 1, confidence: 'TRADITIONAL', mechanism: 'accumulateur, paillage' },
   { from: { fn: 'MULCH' }, to: { category: 'FRUITIER', woody: true }, type: 'COMPANION', strength: 1, confidence: 'OBSERVED', mechanism: 'biomasse / paillage' },
-  { from: { fn: 'MELLIFEROUS' }, to: { category: 'FRUITIER' }, type: 'COMPANION', strength: 1, confidence: 'OBSERVED', mechanism: 'pollinisation' },
+  // Fleur de service → fruitier ; deux fruitiers mellifères ne sont pas liés par cette règle (sinon tout fruitier « pollinise » tous les autres).
+  { from: { fn: 'MELLIFEROUS', notCategory: 'FRUITIER' }, to: { category: 'FRUITIER' }, type: 'COMPANION', strength: 1, confidence: 'OBSERVED', mechanism: 'pollinisation' },
   { from: { fn: 'BENEFICIAL_ATTRACTOR' }, to: { category: 'LEGUME' }, type: 'COMPANION', strength: 1, confidence: 'OBSERVED', mechanism: 'attire les auxiliaires' },
   { from: { fn: 'BENEFICIAL_ATTRACTOR' }, to: { category: 'FRUITIER' }, type: 'COMPANION', strength: 1, confidence: 'OBSERVED', mechanism: 'attire les auxiliaires' },
   { from: { fn: 'PEST_REPELLENT' }, to: { category: 'FRUITIER', woody: true }, type: 'COMPANION', strength: 1, confidence: 'TRADITIONAL', mechanism: 'répulsif' },

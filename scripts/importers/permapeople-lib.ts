@@ -146,7 +146,10 @@ export function toRecord(p: PPPlant, frName?: string): ImportedPlant | undefined
   const categories = new Set<Category>();
   const woody = !!strata?.some((s) => WOODY.includes(s));
   if (edible && woody && parts.some((x) => x === 'fruit' || x === 'nut' || x === 'nuts')) categories.add('FRUITIER');
-  if (edible && !woody && parts.some((x) => ['leaves', 'root', 'fruit', 'seed', 'shoots', 'stem', 'seedpod', 'flowers'].includes(x))) categories.add('LEGUME');
+  // « Légume » : cultures annuelles ou bisannuelles du potager. Une vivace sauvage aux feuilles comestibles n'en est pas un
+  // (sinon les règles « fixateur d'azote → légume » relient chaque fixateur à des milliers de plantes).
+  const vegetable = lifecycle === 'ANNUAL' || lifecycle === 'BIENNIAL';
+  if (edible && !woody && vegetable && parts.some((x) => ['leaves', 'root', 'fruit', 'seed', 'shoots', 'stem', 'seedpod', 'flowers'].includes(x))) categories.add('LEGUME');
   if (functions.has('NITROGEN_FIXER') || functions.has('GROUNDCOVER')) categories.add('SERVICE');
   if (functions.has('MEDICINAL')) categories.add('PPAM');
   rec.categories = [...categories];

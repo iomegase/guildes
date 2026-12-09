@@ -27,6 +27,7 @@ export function matches(p: Plant, s: Selector): boolean {
   if (s.family && p.family !== s.family) return false;
   if (s.fn && !p.functions.includes(s.fn)) return false;
   if (s.category && !p.categories.includes(s.category)) return false;
+  if (s.notCategory && p.categories.includes(s.notCategory)) return false;
   if (s.stratum && !p.strata.includes(s.stratum)) return false;
   if (s.lifecycle && p.lifecycle !== s.lifecycle) return false;
   if (s.woody != null && WOODY.has(p.strata[0]) !== s.woody) return false;

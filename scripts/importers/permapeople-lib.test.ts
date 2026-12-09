@@ -63,6 +63,14 @@ describe('importeur Permapeople', () => {
     expect(s({ Height: '3' })).toBeUndefined(); // arbuste ou grande herbacée : la fusion la rejettera
   });
 
+  it('« légume » réservé aux annuelles et bisannuelles comestibles (les vivaces comestibles sauvages ne le sont pas)', () => {
+    const cat = (lc: string) =>
+      toRecord(pp('Rumex acetosa', { 'Native to': 'France', 'Life cycle': lc, Height: '0.6', Edible: 'true', 'Edible parts': 'Leaves' }))!.categories;
+    expect(cat('Annual')).toEqual(['LEGUME']);
+    expect(cat('Biennial')).toEqual(['LEGUME']);
+    expect(cat('Perennial')).toEqual([]);
+  });
+
   it('eau et engorgement', () => {
     const w = (v: string) => {
       const r = toRecord(pp('Salix alba', { 'USDA Hardiness zone': '4-9', 'Water requirement': v }))!;

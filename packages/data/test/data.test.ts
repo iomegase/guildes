@@ -44,6 +44,11 @@ describe('scénarios réels', () => {
     expect(res.SUBCANOPY.find((r) => r.plant.id === 'olivier')?.status).toBe('excluded');
   });
 
+  it('règles resserrées : l’aubépine pollinise le pommier, mais deux fruitiers ne se « pollinisent » pas par règle', () => {
+    expect(index.get('aubepine', 'pommier')?.mechanism).toBe('pollinisation');
+    expect(index.get('cerisier', 'pommier')?.mechanism).not.toBe('pollinisation');
+  });
+
   it('le noyer n’accepte pas de solanacées ni de pommier', () => {
     expect(index.isBlocking('noyer', 'tomate')).toBe(true);
     expect(index.isBlocking('noyer', 'pommier')).toBe(true);

@@ -135,6 +135,8 @@ export interface Selector {
   family?: string;
   fn?: PlantFunction;
   category?: Category;
+  /** Exclut les plantes de cette catégorie (ex. mellifère mais pas fruitière). */
+  notCategory?: Category;
   stratum?: Stratum;
   lifecycle?: Lifecycle;
   woody?: boolean;

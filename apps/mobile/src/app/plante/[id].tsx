@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/components/AppText';
-import { completeness, evaluatePlant, monthNameFr, plantingWindow, STRATUM_LABEL_FR } from '@guildes/engine';
+import { completeness, evaluatePlant, monthNameFr, plantingWindow, rankCompanions, STRATUM_LABEL_FR, type Plant } from '@guildes/engine';
 import { BigButton, C, Card, H, Muted, Pill, Screen } from '@/components/ui';
-import { PlantHero } from '@/components/PlantPhoto';
+import { PlantHero, PlantThumb } from '@/components/PlantPhoto';
 import { PLANT_BY_ID, RELATIONS } from '@/lib/data';
 import { siteConditions, useApp } from '@/lib/store';
 
@@ -15,24 +15,55 @@ const SUCC = { PIONEER: 'pionnière', INTERMEDIATE: 'intermédiaire', MATURE: 'f
 const NAT = { FR: 'indigène en France', EUROPE: 'européenne', EXOTIC: 'exotique' } as const;
 const CONF = { SCIENTIFIC: 'étude', OBSERVED: 'observé', TRADITIONAL: 'tradition' } as const;
 
-/** Associations affichées d'emblée ; les autres derrière « Voir les N autres ». */
-const COMPANIONS_SHOWN = 25;
+/** Plantes affichées d'emblée par rôle ; les autres derrière « Voir 20 de plus ». */
+const GROUP_SHOWN = 5;
+
+/** Titre d'un groupe, du point de vue de la plante consultée (la règle est symétrique : qui donne, qui reçoit). */
+function groupTitle(mechanism: string, sample: Plant): string {
+  const has = (f: Plant['functions'][number]) => sample.functions.includes(f);
+  switch (mechanism) {
+    case 'fixation d’azote':
+      return has('NITROGEN_FIXER') ? 'Fixateurs d’azote' : 'Profitent de son azote';
+    case 'pollinisation':
+      return has('MELLIFEROUS') && !sample.categories.includes('FRUITIER') ? 'Fleurs pour les pollinisateurs' : 'Fruitiers à polliniser';
+    case 'support pour grimpante':
+      return sample.strata[0] === 'CLIMBER' ? 'Grimpantes à porter' : 'Supports où grimper';
+    case 'couvre-sol : limite les adventices, garde l’humidité':
+      return has('GROUNDCOVER') ? 'Couvre-sols pour son pied' : 'Arbres et arbustes à couvrir';
+    case 'biomasse / paillage':
+      return has('MULCH') ? 'Plantes à pailler' : 'Profitent de son paillage';
+    case 'accumulateur, paillage':
+      return has('DYNAMIC_ACCUMULATOR') ? 'Accumulateurs de nutriments' : 'Profitent de ses nutriments';
+    case 'attire les auxiliaires':
+      return has('BENEFICIAL_ATTRACTOR') ? 'Attirent les auxiliaires' : 'Protégées par ses auxiliaires';
+    case 'répulsif':
+      return has('PEST_REPELLENT') ? 'Plantes répulsives' : 'Protégées par ses odeurs';
+    default:
+      return mechanism.charAt(0).toUpperCase() + mechanism.slice(1);
+  }
+}
 
 export default function PlantSheet() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { site, soil, filters } = useApp();
-  const [allCompanions, setAllCompanions] = useState(false);
+  const [shown, setShown] = useState<Record<string, number>>({});
   const p = PLANT_BY_ID.get(id);
   if (!p) return <Screen><Muted>Plante inconnue.</Muted></Screen>;
   const est = (field: string) => !!p.estimated?.includes(field);
   const cond = siteConditions(site, soil);
   const fit = cond ? evaluatePlant(p, cond, filters) : undefined;
-  const neighbors = RELATIONS.neighbors(p.id)
-    .map(([oid, e]) => ({ other: PLANT_BY_ID.get(oid)!, e }))
-    .filter((x) => x.other)
-    .sort((a, b) => Number(a.e.origin === 'rule') - Number(b.e.origin === 'rule') || b.e.strength - a.e.strength);
-  const companions = neighbors.filter((n) => n.e.type === 'COMPANION');
-  const antagonists = neighbors.filter((n) => n.e.type === 'ANTAGONIST');
+  // Associations : connues d'abord, puis par rôle ; dans chaque rôle, les plantes adaptées au terrain en tête.
+  const ranked = rankCompanions(
+    p,
+    PLANT_BY_ID,
+    RELATIONS,
+    cond
+      ? (o) => {
+          const r = evaluatePlant(o, cond, filters);
+          return r.status === 'excluded' ? 0 : r.score;
+        }
+      : undefined,
+  );
 
   return (
     <Screen hero={{ title: p.common, lead: `${p.latin} · ${p.family}` }}>
@@ -65,25 +96,58 @@ export default function PlantSheet() {
         </Card>
       ) : null}
 
-      <H>S’associe bien avec ({companions.length})</H>
-      {(allCompanions ? companions : companions.slice(0, COMPANIONS_SHOWN)).map(({ other, e }) => (
-        <Text key={other.id} style={{ color: C.text }}>
-          • <Text style={{ fontWeight: '700' }}>{other.common}</Text> — {e.mechanism} <Text style={{ color: C.muted }}>({CONF[e.confidence]})</Text>
-        </Text>
-      ))}
-      {companions.length > COMPANIONS_SHOWN ? (
-        <Pressable onPress={() => setAllCompanions(!allCompanions)} accessibilityRole="button">
-          <Text style={{ color: C.primary, fontWeight: '700', fontSize: 16 }}>
-            {allCompanions ? 'Voir moins' : `Voir les ${companions.length - COMPANIONS_SHOWN} autres`}
-          </Text>
-        </Pressable>
+      {ranked.known.length ? (
+        <>
+          <H>Associations connues ({ranked.known.length})</H>
+          <Muted>Documentées pour cette plante précise.</Muted>
+          <View>
+            {ranked.known.map(({ plant: o, edge: e }) => (
+              <PlantLink key={o.id} plant={o}>
+                <Text style={link}>{o.common}</Text>
+                <Text style={{ color: C.muted }}>
+                  {e.mechanism.includes(`(${CONF[e.confidence]})`) ? e.mechanism : `${e.mechanism} (${CONF[e.confidence]})`}
+                </Text>
+              </PlantLink>
+            ))}
+          </View>
+        </>
       ) : null}
-      {antagonists.length ? <H>À éviter ({antagonists.length})</H> : null}
-      {antagonists.map(({ other, e }) => (
-        <Text key={other.id} style={{ color: C.bad }}>
-          • {other.common} — {e.mechanism}
-        </Text>
-      ))}
+      {ranked.groups.length ? (
+        <>
+          <H>Par fonction</H>
+          <Muted>{cond ? 'Plantes qui jouent ce rôle, les plus adaptées à votre terrain d’abord.' : 'Plantes qui jouent ce rôle. Localisez votre terrain pour les classer selon vos conditions.'}</Muted>
+          {ranked.groups.map((g) => {
+            const n = shown[g.mechanism] ?? GROUP_SHOWN;
+            return (
+              <View key={g.mechanism} style={{ gap: 2 }}>
+                <Text style={{ fontWeight: '800', fontSize: 17 }}>
+                  {groupTitle(g.mechanism, g.entries[0].plant)} <Text style={{ color: C.muted, fontWeight: '500' }}>· {g.entries.length.toLocaleString('fr-FR')}</Text>
+                </Text>
+                {g.entries.slice(0, n).map(({ plant: o }) => (
+                  <PlantLink key={o.id} plant={o}>
+                    <Text style={link}>{o.common}</Text>
+                    <Text style={{ color: C.muted }}>{o.common !== o.latin ? o.latin : STRATUM_LABEL_FR[o.strata[0]]}</Text>
+                  </PlantLink>
+                ))}
+                {g.entries.length > n ? (
+                  <Pressable onPress={() => setShown({ ...shown, [g.mechanism]: n + 20 })} accessibilityRole="button" style={{ paddingVertical: 8 }}>
+                    <Text style={{ fontWeight: '700', fontSize: 15 }}>Voir {Math.min(20, g.entries.length - n)} de plus</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            );
+          })}
+        </>
+      ) : null}
+      {ranked.antagonists.length ? <H>À éviter ({ranked.antagonists.length})</H> : null}
+      <View>
+        {ranked.antagonists.map(({ plant: o, edge: e }) => (
+          <PlantLink key={o.id} plant={o}>
+            <Text style={[link, { color: C.bad, textDecorationColor: C.bad }]}>{o.common}</Text>
+            <Text style={{ color: C.bad }}>{e.mechanism}</Text>
+          </PlantLink>
+        ))}
+      </View>
       <BigButton title="Où acheter" variant="secondary" onPress={() => router.push({ pathname: '/fournisseurs', params: { plant: p.id } })} />
       <BigButton title="Construire une guilde autour" onPress={() => router.push({ pathname: '/pivot', params: { id: p.id } })} />
       <Muted>Source : {sourceLabel(p.source)}</Muted>
@@ -96,4 +160,21 @@ export default function PlantSheet() {
 function sourceLabel(source: string): string {
   if (source === 'permapeople') return 'Permapeople.org, licence CC BY-SA 4.0 (nom français : Wikidata)';
   return source;
+}
+
+const link = { fontWeight: '700' as const, fontSize: 16, textDecorationLine: 'underline' as const };
+
+/** Ligne cliquable (vignette + nom + raison) qui ouvre la fiche d'une autre plante. */
+function PlantLink({ plant, children }: { plant: Plant; children: React.ReactNode }) {
+  return (
+    <Pressable
+      onPress={() => router.push({ pathname: '/plante/[id]', params: { id: plant.id } })}
+      accessibilityRole="link"
+      accessibilityLabel={`Fiche : ${plant.common}`}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6, opacity: pressed ? 0.5 : 1 })}
+    >
+      <PlantThumb plant={plant} size={44} />
+      <View style={{ flex: 1 }}>{children}</View>
+    </Pressable>
+  );
 }
