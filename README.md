@@ -1,0 +1,152 @@
+# Guildes — MVP v0.5
+
+App mobile (iOS + Android) de conception de guildes permacoles et de jardins-forêts :
+**Localiser → Sol → Plantes adaptées par strate → Guilde à association maximale → Composition 2D.**
+
+## Structure
+
+```
+packages/engine     Moteur TypeScript pur (partagé app / serveur / scripts)
+  ├─ filter.ts      Filtrage par strate : pH, rusticité, altitude, eau, relief → score + raisons d'exclusion
+  ├─ guild.ts       Optimiseur « association maximale » (beam search) + suggestions de compléments
+  ├─ relations.ts   Index des associations (paires explicites + règles famille/genre/fonction)
+  ├─ climate.ts     Normales simplifiées, zone USDA, correction d'altitude
+  └─ terrain.ts     Pente / exposition (méthode de Horn sur grille 3×3)
+packages/data       Base plantes v0.1 (193 espèces : légumes, fruitiers, PPAM, service) + 134 paires + 23 règles
+  └─ scripts/build.ts  → apps/mobile/assets/data/plants-bundle.json + supabase/seed.sql
+apps/mobile         App Expo (SDK 58, Expo Router, MapLibre + fonds IGN)
+supabase/           Migration Postgres + PostGIS (RLS incluse) et seed généré
+scripts/importers/  Importeurs USDA, Baseflor, PFAF, Météo-France + fusion avec provenance
+```
+
+## Démarrage
+
+Prérequis : Node 20+, Android Studio ou Xcode (ou un compte EAS pour builder dans le cloud).
+
+```bash
+npm install                 # à la racine (workspaces ; .npmrc active legacy-peer-deps)
+npm test                    # 56 tests : moteur, base plantes, importeurs
+npm run build:data          # régénère le bundle plantes et supabase/seed.sql
+cd apps/mobile
+npx expo run:android        # ou run:ios — build de développement
+```
+
+**Expo Go ne suffit pas** : MapLibre est un module natif. Il faut un build de développement
+(`npx expo run:android|ios` en local, ou `npx eas-cli@latest build --profile development`).
+
+## Nouveau en v0.5 — photos et annuaire étendu
+
+- **Photos des plantes** : miniature dans toutes les listes, grande photo sur la fiche avec **attribution obligatoire**
+  (auteur, licence, lien), pastille colorée par strate en attendant. Mise en cache disque et préchargement des
+  photos d'une guilde (usage hors-ligne). Importeur : `npx tsx scripts/importers/photos.ts`
+  (Wikidata P18 → Wikimedia Commons ; seules les licences domaine public, CC0, CC BY, CC BY-SA sont retenues),
+  puis `npm run build:data`.
+- **Annuaire étendu à 92 références** (annuaire Sylva + vérifications) : statuts bio détaillés (certifié vérifié,
+  bio annoncé, gamme partielle, conversion, démarche écologique, non établi), accès depuis la France, Végétal local,
+  pépinières du Cantal / Massif central, fournisseurs hors UE masqués par défaut, Graines del Païs marqué inactif
+  (cessation juin 2025).
+- Migration `0005_supplier_details.sql` : preuves bio, règles d'expédition, audit des offres, photo des plantes.
+- **Proximité par code postal** (écran « Où acheter ») : tri « plus proches d'abord » par défaut (tranches de 50 km, puis bio), ou « bio d'abord ». Code postal → département hors-ligne (`engine/postal.ts`), affiné à la commune par le géocodage IGN quand le réseau est disponible.
+- Corrections : plante pivot au centre du plan, intitulé « nombre de personnes », mention de disponibilité à vérifier.
+
+## Nouveau en v0.4 — pépinières et semenciers
+
+- **Annuaire** (`packages/data/src/suppliers.ts`) : 24 fournisseurs vérifiés en déc. 2026 — semenciers français et
+  européens (Belgique, Allemagne, Suisse, Autriche, Pays-Bas, Italie) et pépinières (France, Royaume-Uni, Suisse,
+  Belgique, Allemagne), avec **statut bio** (certifié / gamme partielle / sans pesticides non certifié / à vérifier),
+  semences reproductibles, vente en ligne ou directe, spécialités, localisation approximative.
+- **Moteur** (`engine/suppliers.ts`) : forme d'achat par plante (graines / plants), recherche filtrée (bio,
+  reproductibles, France / Europe) et triée (bio puis distance), liste d'achats par guilde.
+- **Écran « Où acheter »** : annuaire filtrable, fiche plante → fournisseurs, guilde → liste d'achats.
+- Migration `0004_suppliers.sql` : `supplier`, `supplier_offer` (offres par plante, liens affiliés signalés).
+
+## Nouveau en v0.3 — traits, fiabilité, conseils
+
+- **Traits** (`packages/data/src/traits.ts`, 130 plantes) : pollinisation, système et profondeur racinaires, floraison,
+  sensibilité au gel tardif, succession, indigénat, tolérance sécheresse / vent, multiplication, toxicité.
+- **Score de fiabilité** par fiche (`engine/quality.ts`) : seules les fiches complètes sont proposées par l'optimiseur.
+- **Moteur** : bonus de complémentarité racinaire, alertes pollinisateur requis / pieds mâle-femelle, gel tardif,
+  sécheresse estivale, précautions de toxicité.
+- **Module conseils** (`engine/advice.ts`, écran « Conseils ») : plage de pH visée par guilde, correction du pH
+  (dolomie, lithothamne, cendres / soufre, paillis acidifiants) dosée selon la texture et la surface,
+  préparation MSV selon la couverture initiale, paillage par strate, compost, calendrier de plantation
+  (gelées tardives selon l'altitude), gestes de plantation, plan d'action sur 3 ans.
+- **Importeurs** Permapeople (API ou export) et GBIF (identifiant + présence locale autour d'un point).
+- Migration `0003_traits.sql`.
+
+## Nouveau en v0.2 — autonomie alimentaire végétarienne
+
+- **11 plantes ajoutées** : légumineuses sèches (haricot sec, haricot d'Espagne, pois chiche, lentille, lupin blanc doux, soja),
+  pseudo-céréales (quinoa, amarante), oléagineux (lin, cameline, courge à graines nues).
+- **140 fiches alimentaires** (`packages/data/src/food.ts`) : groupe, rendement « jardin », part comestible, mois de récolte,
+  conservation, nutrition pour 100 g. **Valeurs estimées**, à remplacer par Ciqual et des références de rendement.
+- **Moteur** (`packages/engine/src/autonomy.ts`) : production du jardin selon l'âge des arbres, couverture par groupe
+  (fruits, légumes, légumineuses, fruits à coque et graines, féculents) et par nutriment (énergie, protéines, lipides),
+  disponibilité mois par mois (récolte + conservation), **période de soudure**, suggestions pour combler les manques.
+- **Écran « Autonomie alimentaire »** : nombre de personnes **optionnel**, niveau visé (30 à 100 %), année 1 à 12,
+  planches / clairières MSV en m², guildes comptées automatiquement.
+- Les propositions de guildes affichent la récolte annuelle estimée à maturité.
+- **Importeur Ciqual** : `npx tsx scripts/importers/ciqual.ts --file ./downloads/ciqual.csv`, puis `npm run build:data`.
+- Migration `0002_autonomie.sql` : `plant_food`, `garden_bed`, `harvest_log` (récoltes réelles), `household_goal`.
+
+## Ce qui fonctionne
+
+- **Localiser** : toucher la carte (ortho IGN + cadastre), GPS, adresse (géocodage IGN) ou parcelle cadastrale
+  (code INSEE + section + numéro). Calcul automatique : altitude RGE ALTI, pente, exposition, pluie annuelle et
+  estivale, jours de gel, zone USDA (10 ans de données, corrigées à l'altitude du terrain). Altitude modifiable.
+- **Sol** : pH obligatoire (gros boutons ±0,1), origine (kit / labo / estimé SoilGrids affiché comme tel),
+  hydromorphie, détails d'analyse optionnels.
+- **Plantes** : résultats par strate (7 onglets) avec score, pastille couleur et raisons (« pH trop acide (5,2 < 6) »),
+  plantes exclues visibles sur demande. Interrupteurs pH / climat / altitude / eau, filtre par catégorie.
+- **Guilde autour d'une plante** : 3 propositions contrastées (maximum d'associations, fruitière, médicinale),
+  chaque plante affiche avec qui elle s'associe et pourquoi, fonctions manquantes, avertissements.
+  Fonctionne aussi sans terrain (seules les associations comptent).
+- **Composer** : plan 2D avec emprise adulte, glisser-déposer, incompatibilités, meilleurs compléments en un geste.
+- **Hors-ligne** : base plantes embarquée, filtrage et optimisation sur l'appareil (< 50 ms / ~0,5 s),
+  guildes enregistrées localement.
+- **Sync Supabase** (optionnelle) : renseigner `EXPO_PUBLIC_SUPABASE_URL` et `EXPO_PUBLIC_SUPABASE_ANON_KEY`
+  dans `apps/mobile/.env`.
+
+## Supabase
+
+```bash
+supabase link --project-ref <ref>
+supabase db push                      # applique supabase/migrations/0001_init.sql
+psql "$DATABASE_URL" -f supabase/seed.sql
+```
+La migration a été testée sur Postgres 16 + PostGIS 3 (création, seed, isolation RLS entre utilisateurs).
+
+## Enrichir la base plantes
+
+Les importeurs tournent sur ta machine avec les fichiers téléchargés depuis les sites sources :
+
+```bash
+npx tsx scripts/importers/usda.ts --file ./downloads/usda-characteristics.csv
+npx tsx scripts/importers/baseflor.ts --file ./downloads/baseflor.csv --sep ";"
+npx tsx scripts/importers/pfaf.ts --file ./downloads/pfaf.csv
+npx tsx scripts/importers/merge.ts            # → packages/data/imports/plants.merged.json (provenance par champ)
+npx tsx scripts/importers/meteofrance.ts --file ./downloads/normales.csv   # → supabase/climate_stations.sql
+```
+Chaque importeur a un bloc `COLS` en tête : adapter les en-têtes si le fichier reçu diffère.
+
+## Limites connues (v0.1)
+
+- **Données plantes** : curation initiale indicative, à vérifier et enrichir par les importeurs.
+  Les compagnonnages portent un niveau de confiance (étude / observé / tradition).
+- **Appels réseau** (IGN, API Carto, Open-Meteo, SoilGrids) écrits d'après la documentation publique mais
+  **non testés depuis l'environnement de build** (accès réseau restreint) : à vérifier au premier lancement.
+- **Climat** : Open-Meteo gratuit = usage non commercial. Basculer sur les normales Météo-France
+  (`climate_station`, fonction `nearest_stations`) avant toute monétisation.
+- **SoilGrids** : API REST en bêta, parfois suspendue → l'app affiche un message et le pH reste à saisir.
+- **Sync** : dernier écrit gagne ; stockage local via AsyncStorage (SQLite prévu pour la V2, déjà installé).
+- **Pas encore** : éléments hydrauliques et environnement (V2), photos géolocalisées (V2), 3D et simulation
+  temporelle (V3), options payantes (table `entitlement` prête).
+
+## v0.5.2 — Adresse des fournisseurs (code postal + pays)
+
+- 60 fournisseurs sur 98 ont maintenant **code postal + commune** (vérifiés sur leur site, leurs mentions légales ou un annuaire public, 6 déc. 2026), et 71 ont des coordonnées. Le pays (code ISO) était déjà renseigné pour tous.
+- 6 autres sont localisés à la région seulement (Pays de Caux, Trièves, Monts du Lyonnais, Val de Loire, Agenais, Aywaille).
+- Restent sans localisation : surtout des boutiques en ligne européennes et hors UE ; ils s'affichent après ceux dont on connaît la distance.
+- Affichage : « Pépinière · 15380 Moussages, France · 35 km ».
+- Migration `0006_supplier_address.sql` : colonnes `postal_code`, `city` ; le seed les remplit.
+- Corrections au passage : Atmosvert est à Saint-Dizier-les-Domaines (Creuse), Les Jardins des Semences à Barjols (Var), Le Rayon Vert à Moussages (Cantal).

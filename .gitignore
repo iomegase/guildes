@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+dist/
+ios/
+android/
+*.log
+apps/mobile/.env
+packages/data/imports/
+.DS_Store
+.env
+.env.*
+!.env.example

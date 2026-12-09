@@ -1,0 +1,10 @@
+{
+  "name": "@guildes/data",
+  "version": "0.1.0",
+  "private": true,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "@guildes/engine": "0.1.0"
+  }
+}

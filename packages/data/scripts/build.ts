@@ -1,0 +1,89 @@
+/**
+ * Génère :
+ *  - apps/mobile/assets/data/plants-bundle.json  (base embarquée dans l'app, hors-ligne)
+ *  - supabase/seed.sql                            (seed Postgres)
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { DATA_VERSION, FOOD, PAIRS, PLANTS, RULES, SUPPLIERS } from '../src';
+
+const root = resolve(__dirname, '../../..');
+
+// Applique la nutrition Ciqual si l'import a été lancé (scripts/importers/ciqual.ts).
+const ciqualPath = resolve(root, 'packages/data/imports/ciqual-food.json');
+if (existsSync(ciqualPath)) {
+  const { items } = JSON.parse(readFileSync(ciqualPath, 'utf8')) as { items: Record<string, { per100g: (typeof FOOD)[number]['per100g'] }> };
+  let n = 0;
+  for (const f of FOOD) {
+    const c = items[f.plantId];
+    if (c) {
+      f.per100g = c.per100g;
+      f.source = `${f.source}; nutrition: ciqual-anses`;
+      n++;
+    }
+  }
+  console.log(`Ciqual appliqué à ${n} fiches`);
+}
+
+// Photos (scripts/importers/photos.ts) : métadonnées uniquement, l'app affiche et met en cache les miniatures.
+const photosPath = resolve(root, 'packages/data/imports/photos.json');
+if (existsSync(photosPath)) {
+  const { items } = JSON.parse(readFileSync(photosPath, 'utf8')) as { items: Record<string, (typeof PLANTS)[number]['photo']> };
+  let n = 0;
+  for (const p of PLANTS) if (items[p.id]) { p.photo = items[p.id]; n++; }
+  console.log(`Photos : ${n}/${PLANTS.length}`);
+}
+
+const bundle = { version: DATA_VERSION, generatedAt: new Date().toISOString(), plants: PLANTS, pairs: PAIRS, rules: RULES, food: FOOD, suppliers: SUPPLIERS };
+const bundlePath = resolve(root, 'apps/mobile/assets/data/plants-bundle.json');
+mkdirSync(dirname(bundlePath), { recursive: true });
+writeFileSync(bundlePath, JSON.stringify(bundle));
+
+const q = (v: unknown): string => {
+  if (v === undefined || v === null) return 'NULL';
+  if (typeof v === 'number') return String(v);
+  if (typeof v === 'boolean') return v ? 'true' : 'false';
+  if (typeof v === 'object' && v && 'raw' in v) return (v as { raw: string }).raw;
+  if (Array.isArray(v)) return `ARRAY[${v.map(q).join(',')}]::text[]`;
+  return `'${String(v).replace(/'/g, "''")}'`;
+};
+
+const STRATA_SQL = (s: string[]) => ({ raw: `ARRAY[${s.map((x) => `'${x}'`).join(',')}]::stratum[]` });
+
+const lines: string[] = ['-- Généré par packages/data/scripts/build.ts — ne pas éditer à la main', 'begin;'];
+for (const p of PLANTS) {
+  lines.push(
+    `insert into plant (id, latin, common, family, strata, categories, functions, lifecycle, ph_min, ph_max, water, usda_min, alt_max, light, height_m, width_m, growth, years_to_maturity, hydromorphy_tolerance, invasive) values (` +
+      [p.id, p.latin, p.common, p.family, STRATA_SQL(p.strata), p.categories, p.functions, p.lifecycle, p.phMin, p.phMax, p.water, p.usdaMin, p.altMax, p.light, p.height, p.width, p.growth, p.yearsToMaturity, p.hydromorphyTolerance, !!p.invasive]
+        .map(q)
+        .join(', ') +
+      `) on conflict (id) do nothing;`,
+  );
+  if (p.photo) lines.push(`update plant set photo = ${q(JSON.stringify(p.photo))}::jsonb where id = ${q(p.id)};`);
+  if (p.traits) lines.push(`update plant set traits = ${q(JSON.stringify(p.traits))}::jsonb where id = ${q(p.id)};`);
+  lines.push(`insert into plant_trait_source (plant_id, field, source, licence) values (${q(p.id)}, '*', ${q(p.source)}, 'interne') on conflict do nothing;`);
+}
+for (const r of PAIRS) {
+  lines.push(
+    `insert into plant_relation (plant_a, plant_b, type, strength, mechanism, confidence, source) values (${[r.a, r.b, r.type, r.strength, r.mechanism, r.confidence, 'curation-v0.1'].map(q).join(', ')}) on conflict do nothing;`,
+  );
+}
+for (const rule of RULES) {
+  lines.push(
+    `insert into relation_rule (selector_from, selector_to, type, strength, mechanism, confidence) values (${q(JSON.stringify(rule.from))}::jsonb, ${q(JSON.stringify(rule.to))}::jsonb, ${[rule.type, rule.strength, rule.mechanism, rule.confidence].map(q).join(', ')});`,
+  );
+}
+for (const f of FOOD) {
+  lines.push(
+    `insert into plant_food (plant_id, food_group, unit, yield_kg, edible_fraction, harvest_months, storage_months, kcal_100g, protein_100g, fat_100g, carbs_100g, source) values (${[f.plantId, f.group, f.unit, f.yieldKg, f.edibleFraction].map(q).join(', ')}, ARRAY[${f.harvestMonths.join(',')}]::smallint[], ${[f.storageMonths, f.per100g.kcal, f.per100g.protein, f.per100g.fat, f.per100g.carbs, f.source].map(q).join(', ')}) on conflict (plant_id) do update set yield_kg = excluded.yield_kg;`,
+  );
+}
+for (const s of SUPPLIERS) {
+  lines.push(
+    `insert into supplier (id, name, kind, country, postal_code, city, place, geom, bio, open_pollinated, specialties, online, url, note, section, access, vegetal_local, active) values (${[s.id, s.name, s.kind, s.country, s.postalCode, s.city, s.place].map(q).join(', ')}, ${s.lat != null && s.lon != null ? `st_setsrid(st_makepoint(${s.lon}, ${s.lat}), 4326)` : 'NULL'}, ${[s.bio, s.openPollinated, s.specialties, s.online, s.url, s.note, s.section, s.access, !!s.vegetalLocal, s.active !== false].map(q).join(', ')}) on conflict (id) do update set postal_code = excluded.postal_code, city = excluded.city, place = excluded.place, geom = excluded.geom, bio = excluded.bio, note = excluded.note, access = excluded.access, active = excluded.active;`,
+  );
+}
+lines.push('commit;');
+writeFileSync(resolve(root, 'supabase/seed.sql'), lines.join('\n') + '\n');
+
+console.log(`Base v${DATA_VERSION} : ${PLANTS.length} plantes, ${FOOD.length} fiches alimentaires, ${PAIRS.length} paires, ${RULES.length} règles`);
