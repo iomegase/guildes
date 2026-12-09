@@ -55,6 +55,8 @@ export default function Autonomie() {
     [beds, year],
   );
   const potagerM2 = beds.reduce((a, b) => a + b.areaM2, 0);
+  // Rien de planté : pas de couverture, de calendrier ni de manques à afficher.
+  const gardenEmpty = guilds.length === 0 && beds.length === 0;
   const bedCandidates = useMemo(
     () => (q.length >= 2 ? searchPlants(q, 40).filter((p) => FOOD_BY_ID.get(p.id)?.unit === 'M2').slice(0, 8) : []),
     [q],
@@ -166,6 +168,14 @@ export default function Autonomie() {
         ) : null}
       </Card>
 
+      {gardenEmpty ? (
+        <Card>
+          <Text style={styles.name}>Votre jardin est vide</Text>
+          <Muted>Composez une guilde ou ajoutez une culture au potager : l’app calculera ce qu’ils produisent, ce qui manque encore et les périodes sans récolte.</Muted>
+          <BigButton title="Partir d’une plante" onPress={() => router.push('/pivot')} />
+        </Card>
+      ) : (
+        <>
       <H>Couverture de vos besoins</H>
       <Muted>Récoltes estimées selon l’âge des plantations.</Muted>
       <View style={styles.row}>
@@ -277,6 +287,8 @@ export default function Autonomie() {
               <BigButton title="Composer une guilde nourricière" onPress={() => router.push({ pathname: '/pivot', params: { id: nourishPivot.id, profil: 'nourriciere' } })} />
             </Card>
           ) : null}
+        </>
+      )}
         </>
       )}
     </Screen>
