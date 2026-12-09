@@ -417,6 +417,20 @@ function toProposal(ids: string[], ctx: Ctx, profile: GuildProfile): GuildPropos
   };
 }
 
+/**
+ * Résumé d'une guilde déjà composée (enregistrée, modifiée à la main) : membres rangés par strate, associations,
+ * fonctions clés absentes, mises en garde — le même contenu qu'une proposition, sans optimisation.
+ */
+export function describeGuild(req: Pick<GuildRequest, 'plants' | 'index' | 'areaM2'>, ids: string[]): GuildProposal {
+  const byId = new Map(req.plants.map((p) => [p.id, p]));
+  const known = [...new Set(ids)].filter((id) => byId.has(id));
+  const ctx: Ctx = { byId, idx: req.index, siteScore: new Map(), prefs: new Map(), assocWeight: 1, area: req.areaM2 ?? 60 };
+  return toProposal(known, ctx, 'BALANCED');
+}
+
+/** Fonctions clés d'une guilde (azote, accumulateur, mellifère, répulsif, auxiliaires, couvre-sol, paillage). */
+export const GUILD_KEY_FUNCTIONS: readonly PlantFunction[] = KEY_FUNCTIONS;
+
 function roundAll<T extends Record<string, number>>(o: T): T {
   return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v * 10) / 10])) as T;
 }

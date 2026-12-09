@@ -65,3 +65,20 @@ describe('rendement d’une plante en planche', () => {
     expect(plantAnnualKg(courge, F('courge', 'LEGUME', 2, { unit: 'M2' }))).toBe(8); // 4 m² au plus × 2 kg/m²
   });
 });
+
+describe('describeGuild', () => {
+  it('résume une guilde composée à la main : strates dans l’ordre, associations, fonctions absentes', async () => {
+    const { describeGuild } = await import('../src');
+    const plants = [
+      P('trefle', { strata: ['GROUNDCOVER'], functions: ['NITROGEN_FIXER', 'GROUNDCOVER'] }),
+      P('pommier', { strata: ['SUBCANOPY'], width: 4, categories: ['FRUITIER'] }),
+      P('consoude', { functions: ['DYNAMIC_ACCUMULATOR', 'MULCH'] }),
+    ];
+    const index = new RelationIndex(plants, [{ a: 'trefle', b: 'pommier', type: 'COMPANION', strength: 2, confidence: 'OBSERVED', mechanism: 'azote', source: 't' } as any], []);
+    const g = describeGuild({ plants, index }, ['trefle', 'pommier', 'consoude', 'inconnue']);
+    expect(g.members.map((m) => m.plant.id)).toEqual(['pommier', 'consoude', 'trefle']);
+    expect(g.associations.filter((a) => a.positive)).toHaveLength(1);
+    expect(g.missingFunctions).toContain('MELLIFEROUS');
+    expect(g.missingFunctions).not.toContain('NITROGEN_FIXER');
+  });
+});

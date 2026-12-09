@@ -34,6 +34,12 @@ npx expo run:android        # ou run:ios — build de développement
 **Expo Go ne suffit pas** : MapLibre est un module natif. Il faut un build de développement
 (`npx expo run:android|ios` en local, ou `npx eas-cli@latest build --profile development`).
 
+## Nouveau en v0.15 — contenu des guildes lisible
+
+- **Mes guildes** : chaque carte montre les vignettes des plantes, les strates occupées, les associations positives, les récoltes à 10 ans et la surface ; toute la carte ouvre la guilde ; suppression en deux temps.
+- **Composer** : résumé en tête (strates sur 7, associations positives, kg/an, fonctions absentes), puis le plan, puis la **liste des plantes par strate** (couleur du plan, vignette, récolte et rôle, partenaires). Toucher une plante dans la liste la met en évidence sur le plan, et inversement ; « Voir la fiche » et « Retirer de la guilde » sur la plante choisie.
+- Moteur : `describeGuild` résume une guilde composée à la main (même contenu qu'une proposition).
+
 ## Nouveau en v0.14 — écran Autonomie plus clair
 
 - **Trois étapes** : « Votre jardin » (guildes et potager, kilos de chaque culture), « Couverture de vos besoins », « Ce qui manque ».
