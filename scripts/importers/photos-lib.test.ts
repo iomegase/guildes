@@ -28,6 +28,19 @@ describe('importeur photos — règles', () => {
     expect(r).toBe('ok');
     expect(calls).toBe(3);
   });
+  it('réessaie après une coupure réseau (pas de statut HTTP)', async () => {
+    let calls = 0;
+    const r = await withRetry(
+      async () => {
+        calls++;
+        if (calls < 2) throw new TypeError('terminated');
+        return 'ok';
+      },
+      { tries: 3, baseMs: 1 },
+    );
+    expect(r).toBe('ok');
+    expect(calls).toBe(2);
+  });
   it('ne réessaie pas une erreur définitive (404)', async () => {
     let calls = 0;
     await expect(

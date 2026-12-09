@@ -5,20 +5,27 @@
  * Sources :
  *  - IGN Géoplateforme (Licence Ouverte) : géocodage, altimétrie RGE ALTI, fonds de carte
  *  - IGN API Carto (Licence Ouverte) : parcelles cadastrales
- *  - Open-Meteo Historical (CC BY 4.0, gratuit en usage non commercial) : séries climatiques
- *    → à remplacer par les normales Météo-France (table climate_station) avant monétisation
+ *  - Météo-France, normales 1991-2020 des stations (Licence Ouverte) : climat, embarqué dans l'app
+ *  - Open-Meteo Historical (CC BY 4.0, usage non commercial) : secours hors de France (aucune station à moins de 50 km)
  *  - SoilGrids / ISRIC (CC BY 4.0) : pH estimé (API REST en bêta, parfois indisponible)
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  climateFromStations,
   correctTemperatureForAltitude,
   grid3x3Offsets,
   offsetsToLonLat,
   slopeAspect,
   summarizeDaily,
   usdaZoneFromTmin,
+  type ClimateStation,
   type ClimateSummary,
+  type StationClimate,
 } from '@guildes/engine';
+import stationsData from '../../assets/data/climate-stations.json';
+
+/** Normales Météo-France 1991-2020 embarquées (scripts/importers/meteofrance.ts) : climat hors-ligne en France. */
+const STATIONS = stationsData.stations as ClimateStation[];
 
 const IGN = 'https://data.geopf.fr';
 const APICARTO = 'https://apicarto.ign.fr/api';
@@ -141,7 +148,14 @@ export async function fetchTerrain(lon: number, lat: number, cell = 10): Promise
 }
 
 // ---------------- Climat ----------------
-export async function fetchClimate(lon: number, lat: number, siteAltitude?: number): Promise<ClimateSummary> {
+/** Climat du terrain : normales Météo-France des stations voisines, sinon (hors de France) Open-Meteo. */
+export async function fetchClimate(lon: number, lat: number, siteAltitude?: number): Promise<{ summary: ClimateSummary; stations?: StationClimate['stations'] }> {
+  const local = climateFromStations(STATIONS, lon, lat, siteAltitude);
+  if (local) return local;
+  return { summary: { ...(await fetchOpenMeteo(lon, lat, siteAltitude)), source: 'open-meteo' } };
+}
+
+async function fetchOpenMeteo(lon: number, lat: number, siteAltitude?: number): Promise<ClimateSummary> {
   const end = new Date().getFullYear() - 1;
   const start = end - 9;
   // Maille ~1 km (la grille du modèle fait ~10 km) ; l'altitude entre dans la clé car elle corrige les températures.
@@ -190,6 +204,8 @@ export interface SiteProfile {
   slopeDeg?: number;
   aspectDeg?: number | null;
   climate?: ClimateSummary;
+  /** Stations Météo-France utilisées (absent si le climat vient d'Open-Meteo). */
+  climateStations?: StationClimate['stations'];
   usdaZone?: number;
   errors: string[];
   computedAt: string;
@@ -205,16 +221,35 @@ export async function computeSiteProfile(lon: number, lat: number): Promise<Site
     errors.push(`Altitude/pente : ${(e as Error).message}`);
   }
   try {
-    profile.climate = await fetchClimate(lon, lat, profile.altitude);
-    profile.usdaZone = profile.climate.usdaZone;
+    const c = await fetchClimate(lon, lat, profile.altitude);
+    profile.climate = c.summary;
+    profile.climateStations = c.stations;
+    profile.usdaZone = c.summary.usdaZone;
   } catch (e) {
     errors.push(`Climat : ${(e as Error).message}`);
   }
   return profile;
 }
 
-export function recomputeZone(climate: ClimateSummary, oldAlt: number, newAlt: number): number {
-  return usdaZoneFromTmin(correctTemperatureForAltitude(climate.meanAnnualExtremeMin, oldAlt, newAlt));
+/** Altitude corrigée à la main : climat recalculé (stations) ou, à défaut, zone corrigée du gradient thermique. */
+export function withManualAltitude(site: SiteProfile, alt: number): SiteProfile {
+  const next: SiteProfile = { ...site, altitude: alt, altitudeSource: 'manual' };
+  const local = site.climate?.source === 'meteo-france' ? climateFromStations(STATIONS, site.lon, site.lat, alt) : undefined;
+  if (local) return { ...next, climate: local.summary, climateStations: local.stations, usdaZone: local.summary.usdaZone };
+  if (site.climate && site.altitude != null)
+    return { ...next, usdaZone: usdaZoneFromTmin(correctTemperatureForAltitude(site.climate.meanAnnualExtremeMin, site.altitude, alt)) };
+  return next;
+}
+
+/** Ligne « source du climat » affichée sous le profil du terrain. */
+export function climateSourceLabel(site: SiteProfile): string | undefined {
+  if (!site.climate) return undefined;
+  if (site.climate.source === 'meteo-france' && site.climateStations?.length) {
+    const s = site.climateStations[0];
+    const others = site.climateStations.length - 1;
+    return `Climat : normales Météo-France 1991-2020 · station ${s.name} (${s.distanceKm.toLocaleString('fr-FR')} km, ${s.altitude} m)${others ? ` et ${others} autre${others > 1 ? 's' : ''}` : ''}`;
+  }
+  return 'Climat : estimation Open-Meteo (aucune station Météo-France à moins de 50 km), hivers probablement trop doux';
 }
 
 // ---------------- Fonds de carte IGN ----------------

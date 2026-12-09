@@ -1,0 +1,30 @@
+FICHE CLIMATOLOGIQUE;
+;
+Statistiques  1991-2020  et  records;
+AURILLAC (15)      Indicatif : 15014004, alt : 632m, lat : 44°53'29"N, lon : 2°25'09"E;
+Edité le : 06/12/2026 dans l'état de la base;
+
+
+            ;     Janv.;     Févr.;      Mars;     Avril;       Mai;      Juin;     Juil.;      Août;     Sept.;      Oct.;      Nov.;      Déc.;     Année;
+
+
+Température maximale (Moyenne en °C);
+            ;       6.9;       8.1;      11.9;      14.5;      18.4;      22.2;      24.6;      24.6;      20.5;      16.2;      10.7;       7.7;      15.5;
+
+
+Température minimale (Moyenne en °C);
+            ;      -0.5;      -0.8;       1.7;         4;       7.6;      10.7;      12.5;      12.4;       9.1;       6.9;       2.8;       0.3;       5.6;
+
+
+Nombre moyen de jours avec;
+Tx >=  30°C ;         .;         .;         .;         .;         .;       1.5;       3.7;       4.7;       0.3;         .;         .;         .;      10.1;
+Tx >=  25°C ;         .;         .;         .;       0.3;       2.8;       9.9;      15.6;      14.8;       5.2;       0.2;         .;         .;      48.9;
+Tx <=   0°C ;       1.5;       1.6;       0.1;         .;         .;         .;         .;         .;         .;         .;       0.2;       1.0;       4.4;
+Tn <=   0°C ;      15.6;      15.1;      10.4;       4.3;       0.5;         .;         .;         .;       0.1;       2.3;       8.1;      14.1;      70.6;
+Tn <=  -5°C ;       5.0;       4.7;       1.4;       0.1;         .;         .;         .;         .;         .;       0.2;       1.7;       4.2;      17.2;
+Tn <= -10°C ;       0.8;       1.3;       0.1;         .;         .;         .;         .;         .;         .;         .;       0.1;       0.6;       2.9;
+(Tn=Température minimale. Tx=Température maximale);
+
+
+Précipitations : Hauteur moyenne mensuelle (mm);
+            ;        90;      76.5;      79.4;     108.5;     107.4;      82.3;      70.8;      88.4;     106.9;     100.5;     117.8;     106.2;    1134.7;

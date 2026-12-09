@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { Camera, Map, Marker, type CameraRef } from '@maplibre/maplibre-react-native';
 import { aspectLabelFr, formatUsdaZone } from '@guildes/engine';
 import { BigButton, C, Chip, Muted, Pill } from '@/components/ui';
-import { computeSiteProfile, fetchParcel, geocode, IGN_ATTRIBUTION, IGN_STYLE, recomputeZone, type GeocodeResult } from '@/lib/env';
+import { computeSiteProfile, fetchParcel, geocode, IGN_ATTRIBUTION, IGN_STYLE, withManualAltitude, climateSourceLabel, type GeocodeResult } from '@/lib/env';
 import { useApp } from '@/lib/store';
 
 type Mode = 'map' | 'address' | 'cadastre';
@@ -84,8 +84,7 @@ export default function Localiser() {
   function applyManualAltitude() {
     const alt = Number(altEdit.replace(',', '.'));
     if (!site || !Number.isFinite(alt)) return;
-    const usdaZone = site.climate && site.altitude != null ? recomputeZone(site.climate, site.altitude, alt) : site.usdaZone;
-    setSite({ ...site, altitude: alt, altitudeSource: 'manual', usdaZone });
+    setSite(withManualAltitude(site, alt));
     setAltEdit('');
   }
 
@@ -153,6 +152,7 @@ export default function Localiser() {
               <Pill label="Jours de gel" value={site.climate ? `${site.climate.frostDaysPerYear}` : '—'} />
               <Pill label="Zone USDA" value={site.usdaZone != null ? formatUsdaZone(site.usdaZone) : '—'} />
             </View>
+            {climateSourceLabel(site) ? <Muted>{climateSourceLabel(site)}</Muted> : null}
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <TextInput style={[styles.input, { flex: 1 }]} placeholder="Corriger l’altitude (m)" keyboardType="numeric" value={altEdit} onChangeText={setAltEdit} />
               <BigButton title="OK" variant="secondary" onPress={applyManualAltitude} />

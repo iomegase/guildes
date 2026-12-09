@@ -34,6 +34,20 @@ npx expo run:android        # ou run:ios — build de développement
 **Expo Go ne suffit pas** : MapLibre est un module natif. Il faut un build de développement
 (`npx expo run:android|ios` en local, ou `npx eas-cli@latest build --profile development`).
 
+## Nouveau en v0.7 — climat Météo-France (hors-ligne)
+
+- **Normales Météo-France 1991-2020** de 1 456 stations embarquées dans l'app (`assets/data/climate-stations.json`,
+  450 Ko, Licence Ouverte) : le climat du terrain est calculé **sans réseau** à partir des 3 stations les plus
+  représentatives (proches et d'altitude voisine), corrigé à l'altitude du terrain. Open-Meteo ne sert plus que de
+  secours hors de France. La source et la station sont affichées sous le profil du terrain.
+- **Zone USDA corrigée** : la réanalyse Open-Meteo rendait les hivers trop doux (Cantal 840 m : zone 8b, 61 jours de gel
+  → 7b, 103 jours). La moyenne des minimales annuelles est estimée à partir des jours ≤ 0 / −5 / −10 °C des fiches
+  (modèle « queue froide », `engine/stations.ts`), calibré sur 89 stations dont la valeur réelle est connue :
+  erreur moyenne 0,5 °C hors échantillon, jusqu'à ~3 °C en haute montagne (> 1 400 m).
+- Altitude corrigée à la main : le climat est recalculé (stations de montagne, jours de gel, pluie).
+- Importeur : `npx tsx scripts/importers/meteofrance.ts` (télécharge ~10 Mo une fois, garde les fiches en cache) ;
+  écrit aussi `supabase/climate_stations.sql`. Une station (10372001) est ignorée : fichier mal servi par Météo-France.
+
 ## Nouveau en v0.6 — version web utilisable
 
 - **Lancer en web** : `cd apps/mobile && npx expo start --web`, puis http://localhost:8081 (aucun build natif requis).
@@ -162,10 +176,8 @@ Chaque importeur a un bloc `COLS` en tête : adapter les en-têtes si le fichier
   Les compagnonnages portent un niveau de confiance (étude / observé / tradition).
 - **Appels réseau** (IGN géocodage / altimétrie / WMTS, API Carto, Open-Meteo, SoilGrids) **vérifiés le 9 déc. 2026**
   depuis le navigateur (CORS autorisé partout) sur plusieurs sites (Cantal, Ariège, Camargue, Bretagne).
-- **Zone USDA probablement trop douce d'un demi-zone à une zone** : la réanalyse ERA5 (Open-Meteo) lisse les minimales
-  nocturnes (ex. Aurillac −7 °C de moyenne des minimales annuelles). À corriger avec les normales Météo-France.
-- **Climat** : Open-Meteo gratuit = usage non commercial. Basculer sur les normales Météo-France
-  (`climate_station`, fonction `nearest_stations`) avant toute monétisation.
+- **Zone USDA** : estimée à partir des normales Météo-France (v0.7) ; hors de France, Open-Meteo (hivers trop doux).
+- **Climat** : normales Météo-France embarquées (v0.7) ; Open-Meteo (usage non commercial) seulement hors de France.
 - **SoilGrids** : API REST en bêta, parfois suspendue → l'app affiche un message et le pH reste à saisir.
 - **Sync** : dernier écrit gagne ; stockage local via AsyncStorage (SQLite prévu pour la V2, déjà installé).
 - **Pas encore** : éléments hydrauliques et environnement (V2), photos géolocalisées (V2), 3D et simulation

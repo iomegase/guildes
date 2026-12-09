@@ -42,6 +42,8 @@ export interface ClimateSummary {
   frostDaysPerYear: number;
   meanAnnualExtremeMin: number;
   usdaZone: number;
+  /** Origine des données : normales Météo-France 1991-2020, ou séries Open-Meteo (réanalyse, plus douce). */
+  source?: 'meteo-france' | 'open-meteo';
 }
 
 /** Agrège des séries quotidiennes (plusieurs années) en normales simplifiées. */

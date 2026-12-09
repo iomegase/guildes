@@ -27,9 +27,10 @@ export class HttpError extends Error {
   }
 }
 
-const RETRYABLE = (status?: number) => status === 429 || (status != null && status >= 500);
+/** Service saturé (429), panne serveur (5xx) ou coupure réseau (pas de statut) : on réessaie. */
+const RETRYABLE = (status?: number) => status == null || status === 429 || status >= 500;
 
-/** Réessaie sur service saturé (429) ou panne serveur (5xx), avec attente croissante ; échoue aussitôt sinon. */
+/** Réessaie sur service saturé, panne serveur ou coupure réseau, avec attente croissante ; échoue aussitôt sinon (404…). */
 export async function withRetry<T>(fn: () => Promise<T>, { tries = 4, baseMs = 2000 } = {}): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
