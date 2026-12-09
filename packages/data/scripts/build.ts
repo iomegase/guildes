@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, resolve } from 'node:path';
 import { DATA_VERSION, FOOD, PAIRS, PLANTS as CURATED, RULES, SUPPLIERS } from '../src';
 import { estimateFood } from '../src/food-estimate';
+import { toxicityInfo } from '@guildes/engine';
 import { binomial, DEFAULT_PROVENANCE, isPlantOverlay, mergePlants, type PlantOverlay } from '../src/merge';
 
 const root = resolve(__dirname, '../../..');
@@ -84,6 +85,8 @@ if (existsSync(partsPath)) {
   const { items } = JSON.parse(readFileSync(partsPath, 'utf8')) as { items: Record<string, string[]> };
   const known = new Set(FOOD.map((f) => f.plantId));
   for (const p of PLANTS) {
+    // Pas de rendement pour une plante toxique : elle reste proposable pour ses autres rôles (brise-vent, haie…).
+    if (toxicityInfo(p)?.level === 'danger') continue;
     const parts = !known.has(p.id) && p.functions.includes('EDIBLE') ? items[binomial(p.latin)] : undefined;
     const f = parts && estimateFood(p, parts);
     if (f) FOOD_ALL.push(f);

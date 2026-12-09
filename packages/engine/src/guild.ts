@@ -1,5 +1,6 @@
 import { availabilityMonths, FOOD_GROUPS, plantAreaM2, type FoodData, type FoodGroup } from './autonomy';
 import { evaluatePlant } from './filter';
+import { toxicityInfo } from './toxicity';
 import { completeness } from './quality';
 import { RelationIndex } from './relations';
 import {
@@ -399,6 +400,11 @@ function toProposal(ids: string[], ctx: Ctx, profile: GuildProfile): GuildPropos
           : `${m.plant.common} : pollinisateur requis — prévoir une 2e variété compatible à proximité (moins de 50 m).`,
       );
   }
+  const toxic = members.filter((m) => toxicityInfo(m.plant)?.level === 'danger').map((m) => m.plant.common);
+  if (toxic.length)
+    warnings.unshift(
+      `Plante${toxic.length > 1 ? 's' : ''} toxique${toxic.length > 1 ? 's' : ''} : ${toxic.join(', ')}. Ne pas consommer ; à éviter près des enfants et des animaux.`,
+    );
   const frost = members.filter((m) => m.plant.traits?.lateFrostSensitive).map((m) => m.plant.common);
   if (frost.length) warnings.push(`Floraison précoce (${frost.join(', ')}) : choisir des variétés tardives en zone de gelées.`);
   if (members.some((m) => m.plant.invasive)) warnings.push('Contient une plante envahissante : prévoir une barrière ou un emplacement dédié.');

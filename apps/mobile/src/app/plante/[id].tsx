@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/components/AppText';
+import { ToxicityNote } from '@/components/Toxicity';
 import { completeness, evaluatePlant, monthNameFr, plantingWindow, rankCompanions, STRATUM_LABEL_FR, type Plant } from '@guildes/engine';
 import { BigButton, C, Card, H, Muted, Pill, Screen } from '@/components/ui';
 import { PlantHero, PlantThumb } from '@/components/PlantPhoto';
@@ -86,7 +87,7 @@ export default function PlantSheet() {
       <Muted>
         Plantation : {plantingWindow(p, { altitude: site?.altitude, usdaZone: site?.usdaZone }).months.map(monthNameFr).join(', ')}
       </Muted>
-      {p.traits?.toxicity ? <Text style={{ color: C.warn }}>Précaution : {p.traits.toxicity}</Text> : null}
+      <ToxicityNote plant={p} />
       {fit ? (
         <Card style={{ borderColor: fit.status === 'ok' ? C.ok : fit.status === 'warning' ? C.warn : C.bad }}>
           <Text style={{ fontWeight: '800' }}>Sur votre terrain : {fit.status === 'excluded' ? 'non adaptée' : `${fit.score}/100`}</Text>

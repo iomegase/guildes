@@ -8,6 +8,7 @@ import { FN_LABEL } from '@/components/FilterPanel';
 import { PlantThumb } from '@/components/PlantPhoto';
 import { BigButton, C, Card, H, Muted, PlantLine, Screen, SmallButton } from '@/components/ui';
 import { plantRole, summarizeGuild } from '@/lib/guild-summary';
+import { ToxicityNote, ToxicTag } from '@/components/Toxicity';
 import { PLANT_BY_ID, PLANTS, RELATIONS } from '@/lib/data';
 import { pushGuild } from '@/lib/supabase';
 import { useApp, type SavedGuild } from '@/lib/store';
@@ -83,6 +84,13 @@ export default function Composer() {
           <Stat value={sum.kg ? `${sum.kg} kg` : '–'} label="par an à 10 ans" />
         </View>
         {sum.estimatedKg ? <Muted>Dont {sum.estimatedKg} kg de rendements estimés.</Muted> : null}
+        {sum.proposal.warnings
+          .filter((w) => w.startsWith('Plante'))
+          .map((w) => (
+            <Text key={w} style={styles.toxic}>
+              ⚠ {w}
+            </Text>
+          ))}
         {sum.proposal.missingFunctions.length ? (
           <Text style={styles.missing}>Fonctions absentes : {sum.proposal.missingFunctions.map((f) => FN_LABEL[f]).join(', ')}</Text>
         ) : (
@@ -150,7 +158,10 @@ export default function Composer() {
                 >
                   <PlantThumb plant={m.plant} size={48} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.memberName}>{m.plant.common}</Text>
+                    <Text style={styles.memberName}>
+                      {m.plant.common}
+                      <ToxicTag plant={m.plant} />
+                    </Text>
                     <Text style={styles.role}>{plantRole(m.plant) || m.plant.latin}</Text>
                     {pos.length ? (
                       <Text style={styles.role} numberOfLines={on ? undefined : 1}>
@@ -159,6 +170,11 @@ export default function Composer() {
                     ) : null}
                   </View>
                 </Pressable>
+                {on ? (
+                  <View style={{ marginTop: 6, marginLeft: 60 }}>
+                    <ToxicityNote plant={m.plant} />
+                  </View>
+                ) : null}
                 {on ? (
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, marginLeft: 60 }}>
                     <SmallButton title="Voir la fiche" onPress={() => router.push({ pathname: '/plante/[id]', params: { id: m.plant.id } })} />
@@ -254,6 +270,7 @@ const styles = StyleSheet.create({
   statValue: { fontSize: 22, fontWeight: '800', color: C.text },
   statLabel: { fontSize: 12, color: C.muted, textAlign: 'center' },
   missing: { color: C.warn, fontWeight: '700' },
+  toxic: { color: C.bad, fontWeight: '700' },
   stratumHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, marginBottom: 2 },
   stratumDot: { width: 12, height: 12, borderRadius: 6 },
   stratumLabel: { fontSize: 15, fontWeight: '800', color: C.text },

@@ -17,6 +17,7 @@ import {
   type Plant,
   type Texture,
 } from '@guildes/engine';
+import { ToxicityNote } from '@/components/Toxicity';
 import { C, Card, Chip, H, Muted, Screen } from '@/components/ui';
 import { PLANT_BY_ID } from '@/lib/data';
 import { useApp } from '@/lib/store';
@@ -149,7 +150,7 @@ export default function Conseils() {
                   Paillage : {m.material}, {m.thicknessCm[0]}–{m.thicknessCm[1]} cm{m.radiusM ? ` sur ${m.radiusM.toFixed(1)} m de rayon` : ''}
                 </Text>
                 <Muted>{m.renewal}</Muted>
-                {p.traits?.toxicity ? <Text style={{ color: C.warn }}>Précaution : {p.traits.toxicity}</Text> : null}
+                <ToxicityNote plant={p} />
               </Card>
             );
           })}

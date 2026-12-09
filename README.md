@@ -34,6 +34,12 @@ npx expo run:android        # ou run:ios — build de développement
 **Expo Go ne suffit pas** : MapLibre est un module natif. Il faut un build de développement
 (`npx expo run:android|ios` en local, ou `npx eas-cli@latest build --profile development`).
 
+## Nouveau en v0.16 — plantes toxiques signalées
+
+- Deux niveaux (`toxicityInfo`) : **plante toxique** (rouge : mention Permapeople « Toxic », « Poisonous… ») et **précaution** (orange : partie à éviter, ex. pépins, noyaux). Mentions Permapeople traduites ; « Weed potential » n'est plus affiché.
+- Signalé dans les propositions de guilde (étiquette « ⚠ toxique » et avertissement en tête), le résumé et la liste de la guilde, les fiches et les conseils.
+- Plus de rendement estimé pour une plante toxique (8 plantes, dont le laurier-cerise) : elle reste proposable pour ses autres rôles, mais n'est plus comptée comme nourriture.
+
 ## Nouveau en v0.15 — contenu des guildes lisible
 
 - **Mes guildes** : chaque carte montre les vignettes des plantes, les strates occupées, les associations positives, les récoltes à 10 ans et la surface ; toute la carte ouvre la guilde ; suppression en deux temps.

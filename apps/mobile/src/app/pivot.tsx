@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react
 import { Text } from '@/components/AppText';
 import { router, useLocalSearchParams } from 'expo-router';
 import { autonomyReport, FOOD_GROUP_LABEL_FR, FOOD_GROUPS, gardenProduction, proposeGuilds, STRATUM_LABEL_FR, type GuildProfile, type GuildProposal } from '@guildes/engine';
+import { ToxicTag } from '@/components/Toxicity';
 import { MATURITY_YEAR, useFoodWeights, useGardenComposition } from '@/lib/autonomy';
 import { FilterPanel, FN_LABEL } from '@/components/FilterPanel';
 import { BigButton, C, Card, Chip, H, Muted, PlantLine, Screen } from '@/components/ui';
@@ -119,7 +120,8 @@ export default function Pivot() {
                   <PlantThumb plant={m.plant} size={44} />
                   <View style={{ flex: 1 }}>
                   <Text style={styles.memberName}>
-                    {m.plant.common} <Text style={styles.stratum}>· {STRATUM_LABEL_FR[m.plant.strata[0]]}</Text>
+                    {m.plant.common}
+                    <ToxicTag plant={m.plant} /> <Text style={styles.stratum}>· {STRATUM_LABEL_FR[m.plant.strata[0]]}</Text>
                   </Text>
                   {pos.length ? (
                     <View style={styles.partnerList}>
@@ -149,7 +151,7 @@ export default function Pivot() {
             })}
             {g.missingFunctions.length ? <Muted>Fonctions absentes : {g.missingFunctions.map((f) => FN_LABEL[f]).join(', ')}</Muted> : null}
             {g.warnings.map((w) => (
-              <Text key={w} style={{ color: C.warn }}>
+              <Text key={w} style={{ color: w.startsWith('Plante') ? C.bad : C.warn, fontWeight: w.startsWith('Plante') ? '700' : '400' }}>
                 ⚠ {w}
               </Text>
             ))}
