@@ -36,7 +36,8 @@ export default function Guildes() {
 }
 
 function GuildCard({ guild }: { guild: SavedGuild }) {
-  const { deleteGuild } = useApp();
+  const { deleteGuild, beds, clearBeds } = useApp();
+  const potager = beds.reduce((a, b) => a + b.areaM2, 0);
   const [confirm, setConfirm] = useState(false);
   const sum = useMemo(() => summarizeGuild(guild.members.map((m) => m.plantId), guild.areaM2), [guild]);
   const members = sum.proposal.members;
@@ -62,19 +63,32 @@ function GuildCard({ guild }: { guild: SavedGuild }) {
           {sum.kg ? `≈ ${sum.kg} kg/an de récoltes à 10 ans${sum.estimatedKg ? ` (dont ${sum.estimatedKg} kg estimés)` : ''}` : 'Pas de récolte alimentaire notable'} · environ {Math.round(guild.areaM2)} m²
         </Muted>
       </Pressable>
-      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-        <BigButton title="Ouvrir" style={{ flex: 1 }} onPress={open} />
-        {confirm ? (
-          <>
-            <SmallButton title="Annuler" onPress={() => setConfirm(false)} />
-            <Pressable onPress={() => deleteGuild(guild.id)} style={styles.delete} accessibilityRole="button">
-              <Text style={styles.deleteText}>Supprimer</Text>
+      {confirm ? (
+        <View style={{ gap: 8 }}>
+          <Text style={styles.stats}>Supprimer cette guilde ?</Text>
+          <Pressable onPress={() => deleteGuild(guild.id)} style={styles.delete} accessibilityRole="button">
+            <Text style={styles.deleteText}>Supprimer la guilde</Text>
+          </Pressable>
+          {potager ? (
+            <Pressable
+              onPress={() => {
+                clearBeds();
+                deleteGuild(guild.id);
+              }}
+              style={styles.delete}
+              accessibilityRole="button"
+            >
+              <Text style={styles.deleteText}>Supprimer la guilde et le potager ({potager} m²)</Text>
             </Pressable>
-          </>
-        ) : (
+          ) : null}
+          <SmallButton title="Annuler" onPress={() => setConfirm(false)} />
+        </View>
+      ) : (
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+          <BigButton title="Ouvrir" style={{ flex: 1 }} onPress={open} />
           <SmallButton title="Supprimer…" onPress={() => setConfirm(true)} />
-        )}
-      </View>
+        </View>
+      )}
     </Card>
   );
 }
@@ -85,6 +99,6 @@ const styles = StyleSheet.create({
   moreText: { fontWeight: '700', color: C.text },
   stats: { fontSize: 15, fontWeight: '700', color: C.text },
   potager: { fontSize: 14, color: C.muted },
-  delete: { minHeight: 40, borderRadius: 20, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bad },
+  delete: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bad },
   deleteText: { color: '#fff', fontWeight: '700' },
 });

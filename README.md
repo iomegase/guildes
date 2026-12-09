@@ -38,6 +38,7 @@ npx expo run:android        # ou run:ios — build de développement
 
 - Bouton ✕ sur chaque culture du potager ; « Vider le potager » avec confirmation.
 - Mes guildes sans guilde : rappel que le potager reste compté dans l'autonomie, avec un lien.
+- Supprimer une guilde propose aussi « Supprimer la guilde et le potager » quand un potager existe.
 
 ## Nouveau en v0.16 — plantes toxiques signalées
 
