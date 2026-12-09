@@ -54,12 +54,8 @@ export function readCsv(path: string, sep = ','): Record<string, string>[] {
   return parseCsv(readFileSync(path, 'utf8'), sep);
 }
 
-/** Nom latin normalisé « Genre espèce » (sans auteur ni variété) pour l'appariement. */
-export function binomial(latin: string): string {
-  const parts = latin.replace(/[×x]\s+/, 'x ').split(/\s+/);
-  if (parts[1] === 'x') return `${parts[0]} x ${parts[2] ?? ''}`.trim().toLowerCase();
-  return `${parts[0]} ${parts[1] ?? ''}`.trim().toLowerCase();
-}
+/** Nom latin normalisé « genre espèce » : même règle que la fusion (packages/data/src/merge.ts). */
+export { binomial } from '../../packages/data/src/merge';
 
 export function num(v: string | undefined): number | undefined {
   if (v == null || v === '') return undefined;

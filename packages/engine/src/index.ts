@@ -9,3 +9,4 @@ export * from './quality';
 export * from './advice';
 export * from './suppliers';
 export * from './postal';
+export * from './catalogue';

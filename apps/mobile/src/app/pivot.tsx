@@ -1,26 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { gardenProduction, proposeGuilds, STRATUM_LABEL_FR, type GuildProposal, type PlantFunction } from '@guildes/engine';
-import { FilterPanel } from '@/components/FilterPanel';
+import { gardenProduction, proposeGuilds, STRATUM_LABEL_FR, type GuildProposal } from '@guildes/engine';
+import { FilterPanel, FN_LABEL } from '@/components/FilterPanel';
 import { BigButton, C, Card, Chip, H, Muted, PlantLine, Screen } from '@/components/ui';
 import { PlantThumb, prefetchPhotos } from '@/components/PlantPhoto';
 import { FOOD_BY_ID, PLANT_BY_ID, PLANTS, RELATIONS, searchPlants } from '@/lib/data';
 import { newId, siteConditions, useApp } from '@/lib/store';
 
-const FN_LABEL: Record<PlantFunction, string> = {
-  NITROGEN_FIXER: 'fixateur d’azote',
-  DYNAMIC_ACCUMULATOR: 'accumulateur',
-  MELLIFEROUS: 'mellifère',
-  EDIBLE: 'comestible',
-  MEDICINAL: 'médicinale',
-  AROMATIC: 'aromatique',
-  WINDBREAK: 'brise-vent',
-  MULCH: 'biomasse / paillage',
-  PEST_REPELLENT: 'répulsif',
-  BENEFICIAL_ATTRACTOR: 'attire les auxiliaires',
-  GROUNDCOVER: 'couvre-sol',
-};
 
 export default function Pivot() {
   const params = useLocalSearchParams<{ id?: string }>();

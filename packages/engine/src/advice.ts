@@ -189,12 +189,15 @@ export function mulchFor(p: Plant): MulchAdvice {
 
 export function compostPlan(args: { bedsM2: number; trees: number; shrubs: number }): Step[] {
   const bed = (a: number, b: number) => `${Math.round(args.bedsM2 * a)} à ${Math.round(args.bedsM2 * b)} kg`;
-  return [
-    { title: 'Planches (MSV)', detail: `Installation : ${bed(5, 10)} de compost ou fumier composté. Entretien : ${bed(2, 3)} par an, posés en surface sous le paillage.`, when: 'Automne' },
-    { title: 'Arbres', detail: `${args.trees} arbre(s) : 10 à 20 kg de compost par arbre à la plantation (en surface, pas au fond du trou), puis 5 à 10 kg par an.`, when: 'Automne – fin d’hiver' },
-    { title: 'Arbustes', detail: `${args.shrubs} arbuste(s) : 5 à 10 kg par pied à la plantation, puis 3 à 5 kg par an.`, when: 'Automne' },
-    { title: 'Fabriquer sur place', detail: 'Tas ou bacs (1 m³) : alterner matières vertes (tontes, consoude, ortie) et brunes (feuilles, broyat). Consoude et ortie fournissent aussi des purins.' },
-  ];
+  const steps: Step[] = [];
+  if (args.bedsM2 > 0)
+    steps.push({ title: 'Planches (MSV)', detail: `Installation : ${bed(5, 10)} de compost ou fumier composté. Entretien : ${bed(2, 3)} par an, posés en surface sous le paillage.`, when: 'Automne' });
+  if (args.trees > 0)
+    steps.push({ title: 'Arbres', detail: `${args.trees} arbre(s) : 10 à 20 kg de compost par arbre à la plantation (en surface, pas au fond du trou), puis 5 à 10 kg par an.`, when: 'Automne – fin d’hiver' });
+  if (args.shrubs > 0)
+    steps.push({ title: 'Arbustes', detail: `${args.shrubs} arbuste(s) : 5 à 10 kg par pied à la plantation, puis 3 à 5 kg par an.`, when: 'Automne' });
+  steps.push({ title: 'Fabriquer sur place', detail: 'Tas ou bacs (1 m³) : alterner matières vertes (tontes, consoude, ortie) et brunes (feuilles, broyat). Consoude et ortie fournissent aussi des purins.' });
+  return steps;
 }
 
 // ---------------------------------------------------------------- Calendrier de plantation

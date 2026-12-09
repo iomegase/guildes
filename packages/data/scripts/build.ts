@@ -3,11 +3,31 @@
  *  - apps/mobile/assets/data/plants-bundle.json  (base embarquée dans l'app, hors-ligne)
  *  - supabase/seed.sql                            (seed Postgres)
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { DATA_VERSION, FOOD, PAIRS, PLANTS, RULES, SUPPLIERS } from '../src';
+import { DATA_VERSION, FOOD, PAIRS, PLANTS as CURATED, RULES, SUPPLIERS } from '../src';
+import { DEFAULT_PROVENANCE, isPlantOverlay, mergePlants, type PlantOverlay } from '../src/merge';
 
 const root = resolve(__dirname, '../../..');
+const importsDir = resolve(root, 'packages/data/imports');
+
+// Sources de plantes importées (scripts/importers/*) : fusionnées avec la curation, qui reste prioritaire.
+const overlays: PlantOverlay[] = existsSync(importsDir)
+  ? readdirSync(importsDir)
+      .filter((f) => f.endsWith('.json'))
+      .sort()
+      .map((f) => JSON.parse(readFileSync(resolve(importsDir, f), 'utf8')) as unknown)
+      .filter(isPlantOverlay)
+  : [];
+const { plants: PLANTS, provenance, report } = mergePlants(CURATED, overlays);
+const licenceOf = new Map<string, string>(overlays.map((o) => [o.source, o.licence]));
+if (overlays.length) {
+  console.log(
+    `Imports : ${overlays.map((o) => o.source).join(', ')} → ${report.enrichedFields} champs complétés, ${report.added.length} plantes ajoutées, ${report.rejected.length} valeurs rejetées`,
+  );
+  writeFileSync(resolve(importsDir, 'merge-report.json'), JSON.stringify(report, null, 1));
+  if (report.rejected.length) console.log(`  détail des rejets : packages/data/imports/merge-report.json`);
+}
 
 // Applique la nutrition Ciqual si l'import a été lancé (scripts/importers/ciqual.ts).
 const ciqualPath = resolve(root, 'packages/data/imports/ciqual-food.json');
@@ -61,7 +81,12 @@ for (const p of PLANTS) {
   );
   if (p.photo) lines.push(`update plant set photo = ${q(JSON.stringify(p.photo))}::jsonb where id = ${q(p.id)};`);
   if (p.traits) lines.push(`update plant set traits = ${q(JSON.stringify(p.traits))}::jsonb where id = ${q(p.id)};`);
-  lines.push(`insert into plant_trait_source (plant_id, field, source, licence) values (${q(p.id)}, '*', ${q(p.source)}, 'interne') on conflict do nothing;`);
+  for (const [field, source] of Object.entries(provenance[p.id] ?? { '*': p.source })) {
+    if (source === DEFAULT_PROVENANCE) continue;
+    lines.push(
+      `insert into plant_trait_source (plant_id, field, source, licence) values (${[p.id, field, source, licenceOf.get(source) ?? 'interne'].map(q).join(', ')}) on conflict do nothing;`,
+    );
+  }
 }
 for (const r of PAIRS) {
   lines.push(

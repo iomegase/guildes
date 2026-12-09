@@ -50,10 +50,14 @@ export function Muted({ children }: { children: ReactNode }) {
 
 export function ToggleRow({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
   return (
-    <View style={s.toggle}>
-      <Text style={s.toggleLabel}>{label}</Text>
-      <Switch value={value} onValueChange={onChange} trackColor={{ true: C.primary }} />
-    </View>
+    // Toute la ligne est touchable (pas seulement le petit interrupteur) ; l'interrupteur ne reçoit pas le toucher
+    // lui-même, sinon le même appui le basculerait deux fois.
+    <Pressable style={s.toggle} onPress={() => onChange(!value)} accessibilityRole="switch" accessibilityState={{ checked: value }} accessibilityLabel={label}>
+      <Text style={[s.toggleLabel, { flex: 1 }]}>{label}</Text>
+      <View pointerEvents="none">
+        <Switch value={value} trackColor={{ true: C.primary }} />
+      </View>
+    </Pressable>
   );
 }
 

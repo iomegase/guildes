@@ -18,6 +18,8 @@ export default function Localiser() {
   const [mode, setMode] = useState<Mode>('map');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<GeocodeResult[]>([]);
+  /** Adresse choisie : « Rechercher » sans changer le texte recentre la carte dessus. */
+  const [chosen, setChosen] = useState<GeocodeResult>();
   const [insee, setInsee] = useState('');
   const [section, setSection] = useState('');
   const [numero, setNumero] = useState('');
@@ -36,17 +38,33 @@ export default function Localiser() {
   }
 
   async function useMyPosition() {
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== 'granted') return setMessage('Autorisation de localisation refusée');
-    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-    analyse(pos.coords.longitude, pos.coords.latitude);
+    setMessage(undefined);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') return setMessage('Autorisation de localisation refusée');
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      analyse(pos.coords.longitude, pos.coords.latitude);
+    } catch {
+      setMessage(
+        Platform.OS === 'web'
+          ? 'Position indisponible : le navigateur n’autorise le GPS que sur une page sécurisée (https). Utilisez l’adresse ou le cadastre.'
+          : 'Position indisponible : vérifiez que la localisation est activée, ou utilisez l’adresse.',
+      );
+    }
   }
 
   async function searchAddress() {
+    setMessage(undefined);
+    if (chosen && query.trim() === chosen.label) {
+      camera.current?.flyTo({ center: [chosen.lon, chosen.lat], zoom: 17, duration: 800 });
+      return;
+    }
     try {
-      setResults(await geocode(query));
-    } catch {
-      setMessage('Recherche d’adresse impossible (réseau ?)');
+      const found = await geocode(query);
+      setResults(found);
+      if (!found.length) setMessage('Aucune adresse trouvée : essayez avec la commune ou le code postal');
+    } catch (e) {
+      setMessage(`Recherche d’adresse impossible : ${(e as Error).message}`);
     }
   }
 
@@ -57,9 +75,9 @@ export default function Localiser() {
       setBusy(false);
       if (!p) return setMessage('Parcelle introuvable');
       analyse(p.centroid[0], p.centroid[1]);
-    } catch {
+    } catch (e) {
       setBusy(false);
-      setMessage('Cadastre indisponible (réseau ?)');
+      setMessage(`Cadastre indisponible : ${(e as Error).message}`);
     }
   }
 
@@ -104,7 +122,7 @@ export default function Localiser() {
             <TextInput style={styles.input} placeholder="Adresse de la ferme" value={query} onChangeText={setQuery} onSubmitEditing={searchAddress} returnKeyType="search" />
             <BigButton title="Rechercher" onPress={searchAddress} />
             {results.map((r) => (
-              <Chip key={r.label} label={r.label} onPress={() => { setInsee(r.citycode ?? ''); analyse(r.lon, r.lat); }} />
+              <Chip key={r.label} label={r.label} onPress={() => { setInsee(r.citycode ?? ''); setQuery(r.label); setChosen(r); setResults([]); analyse(r.lon, r.lat); }} />
             ))}
           </>
         ) : null}

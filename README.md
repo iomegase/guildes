@@ -34,6 +34,26 @@ npx expo run:android        # ou run:ios — build de développement
 **Expo Go ne suffit pas** : MapLibre est un module natif. Il faut un build de développement
 (`npx expo run:android|ios` en local, ou `npx eas-cli@latest build --profile development`).
 
+## Nouveau en v0.6 — version web utilisable
+
+- **Lancer en web** : `cd apps/mobile && npx expo start --web`, puis http://localhost:8081 (aucun build natif requis).
+- **Carte web** (`components/WebTileMap.tsx`) : ortho IGN + cadastre (dès le zoom 15) sans bibliothèque ;
+  glisser à un doigt, pincer pour zoomer (molette sur ordinateur), boutons + / − ; un toucher bref rapproche la vue,
+  puis, de près, choisit l'endroit du prélèvement.
+- **Messages d'erreur clairs** : service saturé (429), délai dépassé, pas de connexion, au lieu de « HTTP 429 ».
+- **Cache climat** (AsyncStorage / localStorage) : un point déjà analysé ne retélécharge pas ~100 Ko d'Open-Meteo.
+- « Ma position » : erreur gérée (sur le web, le GPS exige https hors localhost).
+- **Catalogue des plantes** (bouton sur l'accueil, `app/catalogue.tsx`) : les 204 espèces sans terrain, recherche
+  nom / latin (accents ignorés), filtres combinables (catégorie, strate, fonction, eau, lumière, rusticité, indigène,
+  sans toxicité), accès à la fiche. Logique dans `engine/catalogue.ts` (OU dans un groupe, ET entre groupes).
+- Les interrupteurs (« Montrer les plantes exclues », filtres…) se basculent en touchant toute la ligne.
+- **Photos : 202 / 204 plantes** (Wikidata P18, plusieurs candidates, hybrides « × », secours image Wikipédia ;
+  licences libres vérifiées, auteur toujours crédité). Manquent : amélanchier, poireau.
+- **Import de plantes consolidé** : la fusion entre enfin dans la base de l'app (`build:data`) ; elle ne perd plus les
+  variétés (l'ancienne version réduisait 204 plantes à 194) et ignore les fichiers qui ne sont pas des sources de plantes.
+- Corrections : pH vide affiché « à saisir » (et non « neutre »), premier appui ± part de 6,5 ; la liste d'adresses
+  se referme après le choix ; plan de compost sans étapes « 0 à 0 kg ».
+
 ## Nouveau en v0.5 — photos et annuaire étendu
 
 - **Photos des plantes** : miniature dans toutes les listes, grande photo sur la fiche avec **attribution obligatoire**
@@ -121,20 +141,29 @@ La migration a été testée sur Postgres 16 + PostGIS 3 (création, seed, isola
 Les importeurs tournent sur ta machine avec les fichiers téléchargés depuis les sites sources :
 
 ```bash
+npx tsx scripts/importers/photos.ts           # photos libres (Wikidata + Commons, secours Wikipédia) — sans clé, ~30 s
 npx tsx scripts/importers/usda.ts --file ./downloads/usda-characteristics.csv
 npx tsx scripts/importers/baseflor.ts --file ./downloads/baseflor.csv --sep ";"
 npx tsx scripts/importers/pfaf.ts --file ./downloads/pfaf.csv
-npx tsx scripts/importers/merge.ts            # → packages/data/imports/plants.merged.json (provenance par champ)
+npx tsx scripts/importers/merge.ts            # rapport facultatif : ce que la fusion va changer (sans rien reconstruire)
+npm run build:data                            # fusionne les imports dans la base de l'app et le seed Supabase
 npx tsx scripts/importers/meteofrance.ts --file ./downloads/normales.csv   # → supabase/climate_stations.sql
 ```
+**Fusion** (`packages/data/src/merge.ts`, testée) : appariement par nom latin, toutes les variétés d'une espèce
+enrichies (chou, brocoli, kale…), la curation reste prioritaire, `traits` fusionnés champ par champ, valeurs hors
+bornes rejetées et listées dans `packages/data/imports/merge-report.json`, provenance par champ écrite dans
+`plant_trait_source` (seed). Les fichiers de `imports/` ne sont pas versionnés (licences des sources), sauf
+`photos.json` (liens et crédits sous licence libre).
 Chaque importeur a un bloc `COLS` en tête : adapter les en-têtes si le fichier reçu diffère.
 
 ## Limites connues (v0.1)
 
 - **Données plantes** : curation initiale indicative, à vérifier et enrichir par les importeurs.
   Les compagnonnages portent un niveau de confiance (étude / observé / tradition).
-- **Appels réseau** (IGN, API Carto, Open-Meteo, SoilGrids) écrits d'après la documentation publique mais
-  **non testés depuis l'environnement de build** (accès réseau restreint) : à vérifier au premier lancement.
+- **Appels réseau** (IGN géocodage / altimétrie / WMTS, API Carto, Open-Meteo, SoilGrids) **vérifiés le 9 déc. 2026**
+  depuis le navigateur (CORS autorisé partout) sur plusieurs sites (Cantal, Ariège, Camargue, Bretagne).
+- **Zone USDA probablement trop douce d'un demi-zone à une zone** : la réanalyse ERA5 (Open-Meteo) lisse les minimales
+  nocturnes (ex. Aurillac −7 °C de moyenne des minimales annuelles). À corriger avec les normales Météo-France.
 - **Climat** : Open-Meteo gratuit = usage non commercial. Basculer sur les normales Météo-France
   (`climate_station`, fonction `nearest_stations`) avant toute monétisation.
 - **SoilGrids** : API REST en bêta, parfois suspendue → l'app affiche un message et le pH reste à saisir.

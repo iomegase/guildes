@@ -14,6 +14,7 @@ export default function Home() {
 
       <BigButton title="Analyser mon terrain" onPress={() => router.push('/localiser')} />
       <BigButton title="Partir d’une plante" variant="secondary" onPress={() => router.push('/pivot')} />
+      <BigButton title="Catalogue des plantes" variant="secondary" onPress={() => router.push('/catalogue')} />
       <BigButton title={`Mes guildes (${guilds.length})`} variant="secondary" onPress={() => router.push('/guildes')} />
       <BigButton title="Autonomie alimentaire" variant="secondary" onPress={() => router.push('/autonomie')} />
       <BigButton title="Conseils et calendrier" variant="secondary" onPress={() => router.push('/conseils')} />

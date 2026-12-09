@@ -12,7 +12,12 @@ export default function SolScreen() {
   const [msg, setMsg] = useState<string>();
   const ph = soil.ph ?? 6.5;
 
-  const step = (d: number) => setSoil({ ph: Math.round(Math.min(9, Math.max(3.5, ph + d)) * 10) / 10, origin: soil.origin === 'estimated' ? 'field_kit' : soil.origin ?? 'field_kit' });
+  // Premier appui sans valeur : on part de 6,5 (point de départ affiché) au lieu de sauter à 6,4 / 6,6.
+  const step = (d: number) =>
+    setSoil({
+      ph: soil.ph == null ? 6.5 : Math.round(Math.min(9, Math.max(3.5, ph + d)) * 10) / 10,
+      origin: soil.origin === 'estimated' ? 'field_kit' : soil.origin ?? 'field_kit',
+    });
 
   async function estimate() {
     if (!site) return;
@@ -39,7 +44,7 @@ export default function SolScreen() {
         </Pressable>
         <View style={{ alignItems: 'center' }}>
           <Text style={styles.phValue}>{soil.ph != null ? ph.toFixed(1) : '—'}</Text>
-          <Text style={{ color: C.muted }}>{ph < 5.5 ? 'acide' : ph < 6.5 ? 'légèrement acide' : ph <= 7.5 ? 'neutre' : 'basique'}</Text>
+          <Text style={{ color: C.muted }}>{soil.ph == null ? 'à saisir' : ph < 5.5 ? 'acide' : ph < 6.5 ? 'légèrement acide' : ph <= 7.5 ? 'neutre' : 'basique'}</Text>
         </View>
         <Pressable style={styles.stepBtn} onPress={() => step(0.1)}>
           <Text style={styles.stepText}>+</Text>

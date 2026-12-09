@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import type { Category } from '@guildes/engine';
+import type { Category, PlantFunction } from '@guildes/engine';
 import { C, Card, Chip, ToggleRow } from './ui';
 import { useApp } from '@/lib/store';
 
@@ -10,6 +10,20 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   PPAM: 'Médicinales & aromatiques',
   SERVICE: 'Plantes de service',
   ORNEMENT: 'Ornement',
+};
+
+export const FN_LABEL: Record<PlantFunction, string> = {
+  NITROGEN_FIXER: 'fixateur d’azote',
+  DYNAMIC_ACCUMULATOR: 'accumulateur',
+  MELLIFEROUS: 'mellifère',
+  EDIBLE: 'comestible',
+  MEDICINAL: 'médicinale',
+  AROMATIC: 'aromatique',
+  WINDBREAK: 'brise-vent',
+  MULCH: 'biomasse / paillage',
+  PEST_REPELLENT: 'répulsif',
+  BENEFICIAL_ATTRACTOR: 'attire les auxiliaires',
+  GROUNDCOVER: 'couvre-sol',
 };
 
 export function FilterPanel({ hasSite }: { hasSite: boolean }) {

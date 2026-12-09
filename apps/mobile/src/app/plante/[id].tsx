@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { completeness, evaluatePlant, monthNameFr, plantingWindow, STRATUM_LABEL_FR } from '@guildes/engine';
 import { BigButton, C, Card, H, Muted, Pill, Screen } from '@/components/ui';
 import { PlantHero } from '@/components/PlantPhoto';
@@ -13,9 +14,13 @@ const SUCC = { PIONEER: 'pionnière', INTERMEDIATE: 'intermédiaire', MATURE: 'f
 const NAT = { FR: 'indigène en France', EUROPE: 'européenne', EXOTIC: 'exotique' } as const;
 const CONF = { SCIENTIFIC: 'étude', OBSERVED: 'observé', TRADITIONAL: 'tradition' } as const;
 
+/** Associations affichées d'emblée ; les autres derrière « Voir les N autres ». */
+const COMPANIONS_SHOWN = 25;
+
 export default function PlantSheet() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { site, soil, filters } = useApp();
+  const [allCompanions, setAllCompanions] = useState(false);
   const p = PLANT_BY_ID.get(id);
   if (!p) return <Screen><Muted>Plante inconnue.</Muted></Screen>;
   const cond = siteConditions(site, soil);
@@ -63,11 +68,18 @@ export default function PlantSheet() {
       ) : null}
 
       <H>S’associe bien avec ({companions.length})</H>
-      {companions.slice(0, 25).map(({ other, e }) => (
+      {(allCompanions ? companions : companions.slice(0, COMPANIONS_SHOWN)).map(({ other, e }) => (
         <Text key={other.id} style={{ color: C.text }}>
           • <Text style={{ fontWeight: '700' }}>{other.common}</Text> — {e.mechanism} <Text style={{ color: C.muted }}>({CONF[e.confidence]})</Text>
         </Text>
       ))}
+      {companions.length > COMPANIONS_SHOWN ? (
+        <Pressable onPress={() => setAllCompanions(!allCompanions)} accessibilityRole="button">
+          <Text style={{ color: C.primary, fontWeight: '700', fontSize: 16 }}>
+            {allCompanions ? 'Voir moins' : `Voir les ${companions.length - COMPANIONS_SHOWN} autres`}
+          </Text>
+        </Pressable>
+      ) : null}
       {antagonists.length ? <H>À éviter ({antagonists.length})</H> : null}
       {antagonists.map(({ other, e }) => (
         <Text key={other.id} style={{ color: C.bad }}>

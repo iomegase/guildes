@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
@@ -6,17 +6,20 @@ import { aspectLabelFr, formatUsdaZone } from '@guildes/engine';
 import { BigButton, C, Chip, Muted, Pill } from '@/components/ui';
 import { computeSiteProfile, fetchParcel, geocode, IGN_ATTRIBUTION, IGN_STYLE, recomputeZone, type GeocodeResult } from '@/lib/env';
 import { useApp } from '@/lib/store';
+import { FRANCE_VIEW, WebTileMap, type MapView } from '@/components/WebTileMap';
 
 type Mode = 'map' | 'address' | 'cadastre';
 
 export default function Localiser() {
   const { site, setSite } = useApp();
-  const camera = useRef<{ flyTo: (o: unknown) => void } | null>(null);
+  const [view, setView] = useState<MapView>(site ? { lon: site.lon, lat: site.lat, zoom: 17 } : FRANCE_VIEW);
   const [point, setPoint] = useState<[number, number] | undefined>(site ? [site.lon, site.lat] : undefined);
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<Mode>('map');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<GeocodeResult[]>([]);
+  /** Adresse choisie : « Rechercher » sans changer le texte recentre la carte dessus. */
+  const [chosen, setChosen] = useState<GeocodeResult>();
   const [insee, setInsee] = useState('');
   const [section, setSection] = useState('');
   const [numero, setNumero] = useState('');
@@ -25,7 +28,7 @@ export default function Localiser() {
 
   async function analyse(lon: number, lat: number) {
     setPoint([lon, lat]);
-    camera.current?.flyTo({ center: [lon, lat], zoom: 17, duration: 800 });
+    setView((v) => ({ lon, lat, zoom: Math.max(v.zoom, 17) }));
     setBusy(true);
     setMessage(undefined);
     const p = await computeSiteProfile(lon, lat);
@@ -35,17 +38,33 @@ export default function Localiser() {
   }
 
   async function useMyPosition() {
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== 'granted') return setMessage('Autorisation de localisation refusée');
-    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-    analyse(pos.coords.longitude, pos.coords.latitude);
+    setMessage(undefined);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') return setMessage('Autorisation de localisation refusée');
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      analyse(pos.coords.longitude, pos.coords.latitude);
+    } catch {
+      setMessage(
+        Platform.OS === 'web'
+          ? 'Position indisponible : le navigateur n’autorise le GPS que sur une page sécurisée (https). Utilisez l’adresse ou le cadastre.'
+          : 'Position indisponible : vérifiez que la localisation est activée, ou utilisez l’adresse.',
+      );
+    }
   }
 
   async function searchAddress() {
+    setMessage(undefined);
+    if (chosen && query.trim() === chosen.label) {
+      setView({ lon: chosen.lon, lat: chosen.lat, zoom: 17 });
+      return;
+    }
     try {
-      setResults(await geocode(query));
-    } catch {
-      setMessage('Recherche d’adresse impossible (réseau ?)');
+      const found = await geocode(query);
+      setResults(found);
+      if (!found.length) setMessage('Aucune adresse trouvée : essayez avec la commune ou le code postal');
+    } catch (e) {
+      setMessage(`Recherche d’adresse impossible : ${(e as Error).message}`);
     }
   }
 
@@ -56,9 +75,9 @@ export default function Localiser() {
       setBusy(false);
       if (!p) return setMessage('Parcelle introuvable');
       analyse(p.centroid[0], p.centroid[1]);
-    } catch {
+    } catch (e) {
       setBusy(false);
-      setMessage('Cadastre indisponible (réseau ?)');
+      setMessage(`Cadastre indisponible : ${(e as Error).message}`);
     }
   }
 
@@ -73,10 +92,7 @@ export default function Localiser() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={{ flex: 1 }}>
-        <View style={{ flex: 1, backgroundColor: '#7d8f5a', alignItems: 'center', justifyContent: 'center' }}>
-          <View style={styles.pin} />
-          <Text style={{ color: '#fff', marginTop: 8 }}>Carte IGN (aperçu web)</Text>
-        </View>
+        <WebTileMap view={view} onViewChange={setView} point={point} onPick={analyse} />
         <Text style={styles.attrib}>{IGN_ATTRIBUTION}</Text>
       </View>
 
@@ -99,7 +115,7 @@ export default function Localiser() {
             <TextInput style={styles.input} placeholder="Adresse de la ferme" value={query} onChangeText={setQuery} onSubmitEditing={searchAddress} returnKeyType="search" />
             <BigButton title="Rechercher" onPress={searchAddress} />
             {results.map((r) => (
-              <Chip key={r.label} label={r.label} onPress={() => { setInsee(r.citycode ?? ''); analyse(r.lon, r.lat); }} />
+              <Chip key={r.label} label={r.label} onPress={() => { setInsee(r.citycode ?? ''); setQuery(r.label); setChosen(r); setResults([]); analyse(r.lon, r.lat); }} />
             ))}
           </>
         ) : null}
@@ -144,7 +160,6 @@ export default function Localiser() {
 
 const styles = StyleSheet.create({
   panel: { maxHeight: '55%', backgroundColor: C.bg, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
-  pin: { width: 22, height: 22, borderRadius: 11, backgroundColor: C.bad, borderWidth: 3, borderColor: '#fff' },
   attrib: { position: 'absolute', bottom: 4, right: 6, fontSize: 10, color: '#fff', textShadowColor: '#000', textShadowRadius: 2 },
   input: { minHeight: 52, borderRadius: 12, borderWidth: 1, borderColor: C.border, backgroundColor: '#fff', paddingHorizontal: 14, fontSize: 16 },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

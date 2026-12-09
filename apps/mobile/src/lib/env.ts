@@ -9,6 +9,7 @@
  *    → à remplacer par les normales Météo-France (table climate_station) avant monétisation
  *  - SoilGrids / ISRIC (CC BY 4.0) : pH estimé (API REST en bêta, parfois indisponible)
  */
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   correctTemperatureForAltitude,
   grid3x3Offsets,
@@ -23,15 +24,50 @@ const IGN = 'https://data.geopf.fr';
 const APICARTO = 'https://apicarto.ign.fr/api';
 const TIMEOUT_MS = 15000;
 
+/** Traduit les échecs réseau en messages compréhensibles sur le terrain. */
+export function httpErrorMessage(status: number): string {
+  if (status === 429) return 'service saturé, réessayez dans une minute';
+  if (status >= 500) return `service momentanément indisponible (erreur ${status})`;
+  if (status === 404) return 'aucune donnée pour ce point';
+  return `réponse inattendue du service (erreur ${status})`;
+}
+
 async function getJson<T>(url: string): Promise<T> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  let res: Response;
   try {
-    const res = await fetch(url, { signal: ctrl.signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    res = await fetch(url, { signal: ctrl.signal });
+  } catch (e) {
+    clearTimeout(t);
+    if ((e as Error).name === 'AbortError') throw new Error('délai dépassé (réseau lent ?)');
+    throw new Error('pas de connexion au service (réseau ?)');
+  }
+  try {
+    if (!res.ok) throw new Error(httpErrorMessage(res.status));
     return (await res.json()) as T;
   } finally {
     clearTimeout(t);
+  }
+}
+
+// Cache local : évite de retélécharger ~100 Ko de séries climatiques pour un point déjà analysé.
+const CLIMATE_CACHE_PREFIX = 'climate-cache-v1:';
+
+async function cacheGet<T>(key: string): Promise<T | undefined> {
+  try {
+    const raw = await AsyncStorage.getItem(CLIMATE_CACHE_PREFIX + key);
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function cacheSet(key: string, value: unknown): Promise<void> {
+  try {
+    await AsyncStorage.setItem(CLIMATE_CACHE_PREFIX + key, JSON.stringify(value));
+  } catch {
+    // Stockage plein ou indisponible : le cache est facultatif.
   }
 }
 
@@ -108,6 +144,16 @@ export async function fetchTerrain(lon: number, lat: number, cell = 10): Promise
 export async function fetchClimate(lon: number, lat: number, siteAltitude?: number): Promise<ClimateSummary> {
   const end = new Date().getFullYear() - 1;
   const start = end - 9;
+  // Maille ~1 km (la grille du modèle fait ~10 km) ; l'altitude entre dans la clé car elle corrige les températures.
+  const key = `${lat.toFixed(2)},${lon.toFixed(2)},${siteAltitude != null ? Math.round(siteAltitude / 10) * 10 : 'na'},${end}`;
+  const cached = await cacheGet<ClimateSummary>(key);
+  if (cached) return cached;
+  const summary = await downloadClimate(lon, lat, start, end, siteAltitude);
+  await cacheSet(key, summary);
+  return summary;
+}
+
+async function downloadClimate(lon: number, lat: number, start: number, end: number, siteAltitude?: number): Promise<ClimateSummary> {
   type R = { elevation: number; daily: { time: string[]; temperature_2m_min: number[]; temperature_2m_max: number[]; precipitation_sum: number[] } };
   const r = await getJson<R>(
     `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}&start_date=${start}-01-01&end_date=${end}-12-31&daily=temperature_2m_min,temperature_2m_max,precipitation_sum&timezone=Europe%2FParis`,

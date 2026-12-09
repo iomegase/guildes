@@ -5,7 +5,8 @@ ios/
 android/
 *.log
 apps/mobile/.env
-packages/data/imports/
+packages/data/imports/*
+!packages/data/imports/photos.json
 .DS_Store
 .env
 .env.*

@@ -2,92 +2,161 @@
  * Photos des plantes — Wikidata (propriété P18 « image ») + Wikimedia Commons (licence et auteur).
  * Usage : npx tsx scripts/importers/photos.ts            (toutes les plantes)
  *         npx tsx scripts/importers/photos.ts --missing  (seulement celles sans photo)
- * Sortie : packages/data/imports/photos.json — fusionné par `npm run build:data`.
+ * Puis : npm run build:data (les photos entrent dans la base de l'app).
+ * Sortie : packages/data/imports/photos.json
  *
  * Règles :
  *  - seules les licences libres compatibles avec une app sont retenues : domaine public, CC0, CC BY, CC BY-SA ;
  *  - l'auteur et la licence sont TOUJOURS conservés et affichés sous la photo (obligation des licences CC) ;
  *  - on ne télécharge pas les images : l'app affiche la miniature Commons et la met en cache.
- * Politique Wikimedia : un User-Agent identifiable est requis.
+ * Requêtes groupées (Wikidata par 40 noms, Commons par 50 fichiers) : ~10 requêtes pour toute la base.
+ * Politique Wikimedia : User-Agent identifiable ; ajoutez un contact avec PHOTOS_CONTACT=… si vous le souhaitez.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { PlantPhoto } from '@guildes/engine';
 import { PLANTS } from '../../packages/data/src';
+import { binomial } from './common';
+import { creditFrom, HttpError, isAllowedLicense, wikidataNames, withRetry } from './photos-lib';
 
-const UA = 'GuildesApp/0.4 (contact: renseigner-un-email@exemple.fr)';
+const UA = `GuildesApp-importer/0.6 (import de photos libres pour une app de guildes permacoles${process.env.PHOTOS_CONTACT ? `; ${process.env.PHOTOS_CONTACT}` : ''})`;
 const OUT = resolve(__dirname, '../../packages/data/imports/photos.json');
-const ALLOWED = /^(public domain|pd|cc0|cc by(-sa)? [0-9.]+|cc by(-sa)?)/i;
-
-const binomial = (latin: string) => latin.split(' ').slice(0, 2).join(' ').replace(/ x$/, '');
 
 async function json<T>(url: string): Promise<T> {
-  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/sparql-results+json, application/json' } });
-  if (!r.ok) throw new Error(`HTTP ${r.status} ${url}`);
-  return (await r.json()) as T;
+  return withRetry(async () => {
+    const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/sparql-results+json, application/json' } });
+    if (!r.ok) throw new HttpError(r.status, url.slice(0, 80));
+    return (await r.json()) as T;
+  });
 }
 
-/** Nom latin → nom de fichier Commons (P18), par lots de 40. */
-async function wikidataImages(names: string[]): Promise<Map<string, string>> {
-  const values = names.map((n) => `"${n.replace(/"/g, '')}"`).join(' ');
+/** Binôme latin → fichiers Commons candidats (toutes les valeurs P18), et l'item pour le secours Wikipédia. */
+async function wikidataImages(keys: string[]): Promise<Map<string, string[]>> {
+  const nameToKey = new Map<string, string>();
+  for (const k of keys) for (const n of wikidataNames(k)) nameToKey.set(n, k);
+  const values = [...nameToKey.keys()].map((n) => `"${n.replace(/"/g, '')}"`).join(' ');
   const q = `SELECT ?name ?img WHERE { VALUES ?name { ${values} } ?item wdt:P225 ?name ; wdt:P18 ?img . }`;
   const r = await json<{ results: { bindings: { name: { value: string }; img: { value: string } }[] } }>(
     `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(q)}`,
   );
-  const out = new Map<string, string>();
+  const out = new Map<string, string[]>();
   for (const b of r.results.bindings) {
-    if (out.has(b.name.value)) continue;
-    out.set(b.name.value, decodeURIComponent(b.img.value.split('/Special:FilePath/')[1]));
+    const key = nameToKey.get(b.name.value);
+    if (!key) continue;
+    const file = decodeURIComponent(b.img.value.split('/Special:FilePath/')[1]);
+    out.set(key, [...new Set([...(out.get(key) ?? []), file])]);
   }
   return out;
 }
 
-const strip = (html: string) => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-
-async function commonsInfo(file: string): Promise<PlantPhoto | undefined> {
-  type R = { query: { pages: Record<string, { imageinfo?: { thumburl: string; descriptionurl: string; extmetadata: Record<string, { value: string }> }[] }> } };
-  const r = await json<R>(
-    `https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=480&titles=${encodeURIComponent('File:' + file)}`,
+/** Secours : image principale de l'article Wikipédia (fr puis en) de l'espèce. Binôme → fichier. */
+async function wikipediaLeadImages(keys: string[]): Promise<Map<string, string[]>> {
+  const nameToKey = new Map<string, string>();
+  for (const k of keys) for (const n of wikidataNames(k)) nameToKey.set(n, k);
+  const values = [...nameToKey.keys()].map((n) => `"${n.replace(/"/g, '')}"`).join(' ');
+  const q = `SELECT ?name ?lang ?title WHERE { VALUES ?name { ${values} } ?item wdt:P225 ?name . VALUES ?lang { "fr" "en" }
+    ?article schema:about ?item ; schema:isPartOf ?wiki ; schema:name ?title . FILTER(?wiki = IRI(CONCAT("https://", ?lang, ".wikipedia.org/"))) }`;
+  const r = await json<{ results: { bindings: { name: { value: string }; lang: { value: string }; title: { value: string } }[] } }>(
+    `https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(q)}`,
   );
-  const info = Object.values(r.query.pages)[0]?.imageinfo?.[0];
-  if (!info) return undefined;
-  const license = info.extmetadata.LicenseShortName?.value ?? '';
-  if (!ALLOWED.test(license)) return undefined;
-  return {
-    url: info.thumburl,
-    pageUrl: info.descriptionurl,
-    author: strip(info.extmetadata.Artist?.value ?? 'Auteur inconnu').slice(0, 120),
-    license,
-    licenseUrl: info.extmetadata.LicenseUrl?.value,
-    source: 'wikimedia-commons',
-  };
+  const out = new Map<string, string[]>();
+  for (const lang of ['fr', 'en']) {
+    const rows = r.results.bindings.filter((b) => b.lang.value === lang);
+    for (const batch of chunks(rows, 50)) {
+      type P = { query?: { normalized?: { from: string; to: string }[]; pages: Record<string, { title: string; pageimage?: string }> } };
+      const res = await json<P>(
+        `https://${lang}.wikipedia.org/w/api.php?action=query&format=json&prop=pageimages&piprop=name&titles=${encodeURIComponent(batch.map((b) => b.title.value).join('|'))}`,
+      );
+      const norm = new Map((res.query?.normalized ?? []).map((n) => [n.to, n.from]));
+      for (const page of Object.values(res.query?.pages ?? {})) {
+        if (!page.pageimage) continue;
+        const title = norm.get(page.title) ?? page.title;
+        const row = batch.find((b) => b.title.value === title);
+        const key = row && nameToKey.get(row.name.value);
+        if (key) out.set(key, [...new Set([...(out.get(key) ?? []), page.pageimage.replace(/_/g, ' ')])]);
+      }
+    }
+  }
+  return out;
 }
+
+/** Métadonnées Commons pour jusqu'à 50 fichiers en une requête. Clé : nom de fichier tel que donné. */
+async function commonsInfo(files: string[]): Promise<Map<string, PlantPhoto>> {
+  type Info = { thumburl: string; descriptionurl: string; user?: string; extmetadata: Record<string, { value: string } | undefined> };
+  type R = { query: { normalized?: { from: string; to: string }[]; pages: Record<string, { title: string; imageinfo?: Info[] }> } };
+  const titles = files.map((f) => `File:${f}`);
+  const r = await json<R>(
+    `https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|user|extmetadata&iiurlwidth=480&titles=${encodeURIComponent(titles.join('|'))}`,
+  );
+  const toOriginal = new Map<string, string>(titles.map((t) => [t, t]));
+  for (const n of r.query.normalized ?? []) toOriginal.set(n.to, n.from);
+  const out = new Map<string, PlantPhoto>();
+  for (const page of Object.values(r.query.pages)) {
+    const info = page.imageinfo?.[0];
+    if (!info) continue;
+    const license = info.extmetadata.LicenseShortName?.value ?? '';
+    if (!isAllowedLicense(license)) continue;
+    const original = (toOriginal.get(page.title) ?? page.title).replace(/^File:/, '');
+    out.set(original, {
+      url: info.thumburl,
+      pageUrl: info.descriptionurl,
+      author: creditFrom(info.extmetadata, info.user),
+      license,
+      licenseUrl: info.extmetadata.LicenseUrl?.value,
+      source: 'wikimedia-commons',
+    });
+  }
+  return out;
+}
+
+async function checkFiles(files: string[]): Promise<Map<string, PlantPhoto>> {
+  const out = new Map<string, PlantPhoto>();
+  for (const batch of chunks(files, 50)) {
+    for (const [f, ph] of await commonsInfo(batch)) out.set(f, ph);
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  return out;
+}
+
+const chunks = <T>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
 async function main() {
   const existing: Record<string, PlantPhoto> = existsSync(OUT) ? JSON.parse(readFileSync(OUT, 'utf8')).items : {};
   const todo = process.argv.includes('--missing') ? PLANTS.filter((p) => !existing[p.id]) : PLANTS;
   const items: Record<string, PlantPhoto> = { ...existing };
-  for (let i = 0; i < todo.length; i += 40) {
-    const batch = todo.slice(i, i + 40);
-    const imgs = await wikidataImages([...new Set(batch.map((p) => binomial(p.latin)))]);
-    for (const p of batch) {
-      const file = imgs.get(binomial(p.latin));
-      if (!file) continue;
-      try {
-        const photo = await commonsInfo(file);
-        if (photo) items[p.id] = photo;
-        process.stdout.write('.');
-      } catch (e) {
-        console.warn(`\n${p.id} : ${(e as Error).message}`);
-      }
-      await new Promise((r) => setTimeout(r, 200));
-    }
+
+  // 1. Wikidata : binôme → fichiers candidats (plusieurs variétés partagent un binôme : une seule recherche).
+  const keys = [...new Set(todo.map((p) => binomial(p.latin)))];
+  const filesByKey = new Map<string, string[]>();
+  for (const batch of chunks(keys, 40)) for (const [k, f] of await wikidataImages(batch)) filesByKey.set(k, f);
+
+  // 2. Commons : premier fichier candidat sous licence libre.
+  const photoByFile = await checkFiles([...new Set([...filesByKey.values()].flat())]);
+  const pick = (k: string) => filesByKey.get(k)?.map((f) => photoByFile.get(f)).find(Boolean);
+
+  // 3. Secours Wikipédia pour les binômes encore sans photo libre.
+  const without = keys.filter((k) => !pick(k));
+  if (without.length) {
+    const lead = new Map<string, string[]>();
+    for (const batch of chunks(without, 40)) for (const [k, f] of await wikipediaLeadImages(batch)) lead.set(k, f);
+    for (const [f, ph] of await checkFiles([...new Set([...lead.values()].flat())])) photoByFile.set(f, ph);
+    for (const [k, f] of lead) filesByKey.set(k, [...(filesByKey.get(k) ?? []), ...f]);
   }
+
+  let refused = 0;
+  for (const p of todo) {
+    const k = binomial(p.latin);
+    const photo = pick(k);
+    if (photo) items[p.id] = photo;
+    else if (filesByKey.get(k)?.length) refused++;
+  }
+
   mkdirSync(resolve(OUT, '..'), { recursive: true });
   writeFileSync(OUT, JSON.stringify({ importedAt: new Date().toISOString(), items }, null, 1));
-  const missing = PLANTS.filter((p) => !items[p.id]).map((p) => p.id);
-  console.log(`\n${Object.keys(items).length}/${PLANTS.length} plantes avec photo.`);
-  if (missing.length) console.log(`Sans photo (variétés, hybrides…) : ${missing.join(', ')}`);
+  const missing = PLANTS.filter((p) => !items[p.id]).map((p) => `${p.id} (${p.latin})`);
+  console.log(`${Object.keys(items).length}/${PLANTS.length} plantes avec photo${refused ? ` · ${refused} plante(s) dont les seules photos trouvées ne sont pas sous licence libre` : ''}.`);
+  if (missing.length) console.log(`Sans photo : ${missing.join(', ')}`);
+  console.log('Étape suivante : npm run build:data');
 }
 
 main().catch((e) => {

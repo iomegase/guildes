@@ -177,3 +177,16 @@ describe('guildes', () => {
     expect(g.members.map((m) => m.plant.id)).toEqual(['pommier']);
   });
 });
+
+describe('conseils : plan de compost', () => {
+  it('omet les étapes sans objet (pas de « 0 à 0 kg »)', async () => {
+    const { compostPlan } = await import('../src');
+    const titles = compostPlan({ bedsM2: 0, trees: 3, shrubs: 0 }).map((s) => s.title);
+    expect(titles).toEqual(['Arbres', 'Fabriquer sur place']);
+    expect(compostPlan({ bedsM2: 0, trees: 3, shrubs: 0 }).some((s) => s.detail.includes('0 à 0'))).toBe(false);
+  });
+  it('garde toutes les étapes quand tout est présent', async () => {
+    const { compostPlan } = await import('../src');
+    expect(compostPlan({ bedsM2: 20, trees: 1, shrubs: 2 })).toHaveLength(4);
+  });
+});
