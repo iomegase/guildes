@@ -35,6 +35,8 @@ export interface FoodData {
   storageMonths: number;
   per100g: Nutrients;
   source: string;
+  /** Rendement et valeurs estimés (plante sans fiche alimentaire vérifiée) : affichés comme estimation, moins de poids. */
+  estimated?: boolean;
 }
 
 /** Besoins indicatifs d'un adulte végétarien, par an (kg de partie comestible). */
@@ -57,6 +59,14 @@ export interface GardenComposition {
 }
 
 /** Facteur de production selon l'âge : 0 au début, 1 à maturité ; annuelles : 1 dès la 1re année. */
+/**
+ * Surface de culture d'un pied (m²), pour convertir un rendement au m² : plafonnée à 4 m².
+ * La largeur d'une grimpante ou d'une courge est son étalement (jusqu'à 15 m), pas la surface cultivée qu'elle représente.
+ */
+export function plantAreaM2(p: Plant): number {
+  return Math.min(4, Math.max(0.05, Math.PI * (p.width / 2) ** 2));
+}
+
 export function maturityFactor(plant: Plant, year: number): number {
   if (plant.lifecycle !== 'PERENNIAL') return 1;
   const m = Math.max(1, plant.yearsToMaturity);
@@ -107,7 +117,7 @@ export function gardenProduction(
     const p = plants.get(plantId);
     if (!f || !p || qty <= 0) return;
     // Une plante en planche dont la donnée est « par plante » : densité approximée par l'emprise.
-    const perUnit = f.unit === unit ? qty : unit === 'M2' ? qty / Math.max(0.05, Math.PI * (p.width / 2) ** 2) : qty * Math.PI * (p.width / 2) ** 2;
+    const perUnit = f.unit === unit ? qty : unit === 'M2' ? qty / plantAreaM2(p) : qty * plantAreaM2(p);
     const kg = perUnit * f.yieldKg * f.edibleFraction * maturityFactor(p, year);
     if (kg <= 0) return;
     const n: Nutrients = {
@@ -209,7 +219,8 @@ export function suggestForGaps(report: AutonomyReport, plants: Plant[], food: Ma
     .filter((x): x is { p: Plant; f: FoodData } => !!x.f && (!allowed || allowed(x.p)))
     .map(({ p, f }) => {
       const footprint = f.unit === 'M2' ? 1 : Math.max(0.1, Math.PI * (p.width / 2) ** 2);
-      const kgPerM2 = (f.yieldKg * f.edibleFraction) / footprint;
+      // Rendement estimé (plante sans fiche vérifiée) : moins de poids qu'un rendement documenté.
+      const kgPerM2 = ((f.yieldKg * f.edibleFraction) / footprint) * (f.estimated ? 0.6 : 1);
       const months = availabilityMonths(f);
       return { p, f, kgPerM2, months, inSoudure: months.filter((m) => soudure.has(m)) };
     });

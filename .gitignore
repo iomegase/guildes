@@ -11,6 +11,7 @@ packages/data/imports/*
 # Import Permapeople converti (CC BY-SA 4.0) : versionné pour pouvoir reconstruire la base sans la clé API.
 !packages/data/imports/permapeople.json
 !packages/data/imports/permapeople-photos.json
+!packages/data/imports/permapeople-food.json
 .DS_Store
 .env
 .env.*

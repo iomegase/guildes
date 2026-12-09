@@ -120,6 +120,10 @@ export function toRecord(p: PPPlant, frName?: string): ImportedPlant | undefined
   if (strata) rec.strata = strata;
   rec.lifecycle = lifecycle ?? (strata?.some((s) => WOODY.includes(s)) ? 'PERENNIAL' : undefined);
   if (height != null && height > 0) rec.height = height;
+  // Délai avant pleine production (absent de Permapeople) : ordre de grandeur selon la strate.
+  const s0 = strata?.[0];
+  if (lifecycle === 'ANNUAL' || lifecycle === 'BIENNIAL') rec.yearsToMaturity = 0;
+  else if (s0) rec.yearsToMaturity = s0 === 'CANOPY' ? 10 : s0 === 'SUBCANOPY' ? 6 : s0 === 'SHRUB' || s0 === 'CLIMBER' ? 3 : 2;
   const width = numbers(d.get('Width'))[0];
   if (width != null && width > 0) rec.width = width;
   Object.assign(rec, waterOf(d.get('Water requirement')));

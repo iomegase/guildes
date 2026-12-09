@@ -113,6 +113,16 @@ async function main() {
     const ph = p.scientific_name && photoOf(p);
     if (ph && !photos[binomial(p.scientific_name!)]) photos[binomial(p.scientific_name!)] = ph;
   }
+  // Parties comestibles : build:data en tire un rendement estimé (packages/data/src/food-estimate.ts).
+  const parts: Record<string, string[]> = {};
+  for (const p of plants) {
+    if (p.type === 'Variety' || !p.scientific_name) continue;
+    const v = p.data?.find((x) => x.key === 'Edible parts')?.value;
+    const key = binomial(p.scientific_name);
+    if (v && !parts[key]) parts[key] = v.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+  }
+  writeFileSync(resolve(CACHE, '../permapeople-food.json'), JSON.stringify({ importedAt: new Date().toISOString(), items: parts }));
+  console.log(`${Object.keys(parts).length} plantes avec parties comestibles → permapeople-food.json`);
   const photosPath = resolve(CACHE, '../permapeople-photos.json');
   writeFileSync(photosPath, JSON.stringify({ importedAt: new Date().toISOString(), licence: 'CC BY-SA 4.0 (Permapeople.org)', items: photos }));
   console.log(`${Object.keys(photos).length} photos Permapeople → ${photosPath}`);

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
 import { Text } from '@/components/AppText';
 import { router, useLocalSearchParams } from 'expo-router';
-import { gardenProduction, proposeGuilds, STRATUM_LABEL_FR, type GuildProposal } from '@guildes/engine';
+import { autonomyReport, FOOD_GROUP_LABEL_FR, FOOD_GROUPS, gardenProduction, proposeGuilds, STRATUM_LABEL_FR, type GuildProfile, type GuildProposal } from '@guildes/engine';
+import { MATURITY_YEAR, useFoodWeights, useGardenComposition } from '@/lib/autonomy';
 import { FilterPanel, FN_LABEL } from '@/components/FilterPanel';
 import { BigButton, C, Card, Chip, H, Muted, PlantLine, Screen } from '@/components/ui';
 import { PlantThumb, prefetchPhotos } from '@/components/PlantPhoto';
@@ -11,8 +12,39 @@ import { newId, siteConditions, useApp } from '@/lib/store';
 
 
 export default function Pivot() {
-  const params = useLocalSearchParams<{ id?: string }>();
-  const { site, soil, filters, categories, saveGuild } = useApp();
+  const params = useLocalSearchParams<{ id?: string; profil?: string }>();
+  // Depuis l'écran Autonomie : la guilde nourricière en premier.
+  const profiles: GuildProfile[] = params.profil === 'nourriciere' ? ['NOURRICIERE', 'MAX_ASSOCIATIONS', 'FRUITIER'] : ['MAX_ASSOCIATIONS', 'NOURRICIERE', 'FRUITIER', 'MEDICINAL'];
+  const foodWeights = useFoodWeights();
+  const { site, soil, filters, categories, saveGuild, household } = useApp();
+  const garden = useGardenComposition();
+  // Couverture actuelle du foyer (guildes enregistrées + planches) : base de « ce que la guilde ajouterait ».
+  const baseline = useMemo(
+    () =>
+      household.people
+        ? autonomyReport({ comp: garden, plants: PLANT_BY_ID, food: FOOD_BY_ID, year: MATURITY_YEAR, people: household.people, level: household.level })
+        : undefined,
+    [garden, household],
+  );
+  /** Ce que la guilde ajouterait à la couverture du foyer, par groupe (points de pourcentage). */
+  function coverageGain(g: GuildProposal): string | undefined {
+    if (!baseline?.coverage || !household.people) return undefined;
+    const counts = new Map(garden.plants.map((x) => [x.plantId, x.count]));
+    for (const m of g.members) counts.set(m.plant.id, (counts.get(m.plant.id) ?? 0) + 1);
+    const after = autonomyReport({
+      comp: { plants: [...counts].map(([plantId, count]) => ({ plantId, count })), beds: garden.beds },
+      plants: PLANT_BY_ID,
+      food: FOOD_BY_ID,
+      year: MATURITY_YEAR,
+      people: household.people,
+      level: household.level,
+    }).coverage!;
+    const gains = FOOD_GROUPS.map((gr) => ({ gr, d: Math.round((Math.min(1, after.byGroup[gr]) - Math.min(1, baseline.coverage!.byGroup[gr])) * 100) }))
+      .filter((x) => x.d >= 1)
+      .sort((a, b) => b.d - a.d)
+      .map((x, i) => `+${x.d} %${i === 0 ? ' de vos besoins' : ''} en ${FOOD_GROUP_LABEL_FR[x.gr].toLowerCase()}`);
+    return gains.length ? `Ajoutée à votre jardin : ${gains.join(', ')}.` : 'N’ajoute presque rien à la couverture de vos besoins.';
+  }
   const [pivotId, setPivotId] = useState<string | undefined>(params.id);
   const [q, setQ] = useState('');
   const [proposals, setProposals] = useState<GuildProposal[]>();
@@ -25,11 +57,13 @@ export default function Pivot() {
     setBusy(true);
     // Laisse le temps à l'indicateur de s'afficher (calcul ~0,5 s sur la base complète).
     const t = setTimeout(() => {
-      setProposals(proposeGuilds({ plants: PLANTS, index: RELATIONS, pivotId, site: siteConditions(site, soil), filters, categories }));
+      setProposals(
+        proposeGuilds({ plants: PLANTS, index: RELATIONS, pivotId, site: siteConditions(site, soil), filters, categories, food: FOOD_BY_ID, foodWeights }, profiles),
+      );
       setBusy(false);
     }, 30);
     return () => clearTimeout(t);
-  }, [pivotId, site, soil, filters, categories]);
+  }, [pivotId, site, soil, filters, categories, foodWeights, params.profil]);
 
   function compose(g: GuildProposal) {
     prefetchPhotos(g.members.map((m) => m.plant));
@@ -73,7 +107,11 @@ export default function Pivot() {
             <Muted>
               {g.members.length} plantes · {g.associations.filter((a) => a.positive).length} associations positives · ~{g.areaM2} m²
             </Muted>
-            <Muted>≈ {yieldOf(g)} kg/an de récoltes à maturité (estimation)</Muted>
+            <Muted>{yieldText(g)}</Muted>
+            {coverageGain(g) ? <Text style={{ fontWeight: '700' }}>{coverageGain(g)}</Text> : null}
+            {g.profile === 'NOURRICIERE' ? (
+              <Muted>{foodWeights ? 'Choisie pour combler les manques de votre objectif d’autonomie, avec des récoltes étalées sur l’année.' : 'Choisie pour la production et des récoltes étalées sur l’année. Indiquez le nombre de personnes dans Autonomie pour cibler vos manques.'}</Muted>
+            ) : null}
             {g.members.map((m) => {
               const pos = m.partners.filter((p) => p.positive);
               return (
@@ -111,9 +149,18 @@ export default function Pivot() {
   );
 }
 
-function yieldOf(g: GuildProposal): number {
-  const p = gardenProduction({ plants: g.members.map((m) => ({ plantId: m.plant.id, count: 1 })), beds: [] }, PLANT_BY_ID, FOOD_BY_ID, 15);
-  return Math.round(Object.values(p.byGroup).reduce((a, b) => a + b, 0));
+/** Récoltes à maturité par groupe, et la part estimée (plantes sans fiche alimentaire vérifiée). */
+function yieldText(g: GuildProposal): string {
+  const p = gardenProduction({ plants: g.members.map((m) => ({ plantId: m.plant.id, count: 1 })), beds: [] }, PLANT_BY_ID, FOOD_BY_ID, MATURITY_YEAR);
+  const total = Math.round(p.items.reduce((a, it) => a + it.kg, 0));
+  if (!total) return 'Pas de récolte alimentaire notable.';
+  const estimated = Math.round(p.items.filter((it) => FOOD_BY_ID.get(it.plantId)?.estimated).reduce((a, it) => a + it.kg, 0));
+  const groups = Object.entries(p.byGroup)
+    .filter(([, kg]) => kg >= 1)
+    .sort((a, b) => b[1] - a[1])
+    .map(([gr, kg]) => `${FOOD_GROUP_LABEL_FR[gr as keyof typeof FOOD_GROUP_LABEL_FR].toLowerCase()} ${Math.round(kg)}`)
+    .join(', ');
+  return `≈ ${total} kg/an à ${MATURITY_YEAR} ans : ${groups}${estimated ? ` (dont ${estimated} kg estimés)` : ''}.`;
 }
 
 /** Placement initial : strates hautes au centre, basses en couronnes. */

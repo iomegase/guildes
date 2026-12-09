@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Text } from '@/components/AppText';
 import { router } from 'expo-router';
 import {
+  evaluatePlant,
   autonomyReport,
   FOOD_GROUP_LABEL_FR,
   FOOD_GROUPS,
@@ -12,13 +13,13 @@ import {
 } from '@guildes/engine';
 import { BigButton, C, Card, Chip, H, Muted, Screen } from '@/components/ui';
 import { FOOD_BY_ID, PLANT_BY_ID, PLANTS, searchPlants } from '@/lib/data';
-import { useApp } from '@/lib/store';
+import { siteConditions, useApp } from '@/lib/store';
 
 const LEVELS = [0.3, 0.6, 0.9, 1];
 const YEARS = [1, 3, 5, 8, 12];
 
 export default function Autonomie() {
-  const { guilds, beds, household, setHousehold, addBed, updateBed, removeBed } = useApp();
+  const { guilds, beds, household, setHousehold, addBed, updateBed, removeBed, site, soil, filters } = useApp();
   const [year, setYear] = useState(5);
   const [peopleText, setPeopleText] = useState(household.people ? String(household.people) : '');
   const [q, setQ] = useState('');
@@ -36,7 +37,14 @@ export default function Autonomie() {
     () => autonomyReport({ comp, plants: PLANT_BY_ID, food: FOOD_BY_ID, year, people: household.people, level: household.level }),
     [comp, year, household],
   );
-  const suggestions = useMemo(() => suggestForGaps(report, PLANTS, FOOD_BY_ID), [report]);
+  // Suggestions limitées aux plantes adaptées au terrain (s'il est connu).
+  const cond = siteConditions(site, soil);
+  const suggestions = useMemo(
+    () => suggestForGaps(report, PLANTS, FOOD_BY_ID, 3, cond ? (p) => evaluatePlant(p, cond, filters).status !== 'excluded' : undefined),
+    [report, site, soil, filters],
+  );
+  // Point de départ d'une guilde nourricière : la meilleure plante vivace suggérée (arbre ou arbuste de préférence).
+  const nourishPivot = (suggestions.find((x) => x.food.unit === 'PLANT' && !x.food.estimated) ?? suggestions.find((x) => x.food.unit === 'PLANT'))?.plant;
   const bedCandidates = useMemo(
     () => (q.length >= 2 ? searchPlants(q, 40).filter((p) => FOOD_BY_ID.get(p.id)?.unit === 'M2').slice(0, 8) : []),
     [q],
@@ -63,11 +71,21 @@ export default function Autonomie() {
         onChangeText={onPeople}
       />
       {household.people ? (
-        <View style={styles.row}>
-          {LEVELS.map((l) => (
-            <Chip key={l} label={`${Math.round(l * 100)} %`} active={household.level === l} onPress={() => setHousehold({ level: l })} />
-          ))}
-        </View>
+        <>
+          <H>Niveau d’autonomie visé</H>
+          <Muted>Part de l’alimentation du foyer à produire au jardin. Les besoins (fruits, légumes, féculents, calories…) sont réduits d’autant.</Muted>
+          <View style={styles.row}>
+            {LEVELS.map((l) => (
+              <Chip key={l} label={`${Math.round(l * 100)} %`} active={household.level === l} onPress={() => setHousehold({ level: l })} />
+            ))}
+          </View>
+          {report.needs ? (
+            <Muted>
+              {Math.round(household.level * 100)} % pour {household.people} personne{household.people > 1 ? 's' : ''} : environ {Math.round(report.needs.byGroup.FRUIT)} kg de fruits et{' '}
+              {Math.round(report.needs.byGroup.LEGUME)} kg de légumes par an.
+            </Muted>
+          ) : null}
+        </>
       ) : (
         <Muted>Sans nombre de personnes, l’app montre la production du jardin sans calcul de couverture.</Muted>
       )}
@@ -119,11 +137,20 @@ export default function Autonomie() {
       {suggestions.length ? (
         <Card>
           <H>Pour combler les manques</H>
+          {nourishPivot ? (
+            <BigButton
+              title="Proposer une guilde nourricière"
+              onPress={() => router.push({ pathname: '/pivot', params: { id: nourishPivot.id, profil: 'nourriciere' } })}
+            />
+          ) : null}
           {suggestions.map((s) => (
             <View key={s.plant.id} style={styles.sugg}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.name}>{s.plant.common}</Text>
-                <Text style={{ color: C.muted, fontSize: 13 }}>{s.reason}</Text>
+                <Text style={{ color: C.muted, fontSize: 13 }}>
+                  {s.reason}
+                  {s.food.estimated ? ' · rendement estimé' : ''}
+                </Text>
               </View>
               {s.food.unit === 'M2' ? (
                 <BigButton title="+ 10 m²" variant="secondary" onPress={() => addBed({ plantId: s.plant.id, areaM2: 10 })} />

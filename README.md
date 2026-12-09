@@ -34,6 +34,14 @@ npx expo run:android        # ou run:ios — build de développement
 **Expo Go ne suffit pas** : MapLibre est un module natif. Il faut un build de développement
 (`npx expo run:android|ios` en local, ou `npx eas-cli@latest build --profile development`).
 
+## Nouveau en v0.13 — guildes nourricières
+
+- **Profil « Nourricière »** dans « Partir d'une plante » : favorise la production utile, les groupes d'aliments qui manquent à l'objectif d'autonomie du foyer (poids 1,2 si non couvert, 0,2 si couvert, évalués à 10 ans), la conservation et des récoltes étalées sur l'année. Garde les règles d'une vraie guilde (strates, associations, terrain).
+- **Écran Autonomie** : bouton « Proposer une guilde nourricière » (part de la meilleure plante vivace suggérée, fiche vérifiée de préférence) ; suggestions limitées aux plantes adaptées au terrain ; titre et explication du niveau d'autonomie visé.
+- **Rendements pour toute la base** : 4 039 plantes ont un rendement (140 vérifiés + 3 899 estimés d'après les parties comestibles Permapeople, `packages/data/src/food-estimate.ts`). Estimations prudentes, marquées « estimé », comptées à 60 %.
+- Surface de culture d'un pied plafonnée à 4 m² (l'étalement d'une grimpante n'est pas une surface cultivée).
+- Chaque proposition de guilde indique ce qu'elle ajouterait à la couverture du foyer (ex. « +70 % de vos besoins en fruits ») ; kilos et ciblage des manques calculés à la même année de référence (10 ans).
+
 ## Nouveau en v0.12 — hors-ligne (M3)
 
 - **L'app s'ouvre sans réseau** une fois visitée en ligne : service worker généré au build (`apps/mobile/scripts/service-worker.mjs`, branché dans `web-postbuild.mjs`).

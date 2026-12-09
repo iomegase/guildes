@@ -45,6 +45,7 @@ describe('importeur Permapeople', () => {
       height: 0.6,
       width: 8,
       growth: 'FAST',
+      yearsToMaturity: 0,
       functions: ['EDIBLE'],
       categories: ['FRUITIER'],
       traits: { native: 'EXOTIC' },

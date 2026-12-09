@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DATA_VERSION, FOOD, PAIRS, PLANTS as CURATED, RULES, SUPPLIERS } from '../src';
+import { estimateFood } from '../src/food-estimate';
 import { binomial, DEFAULT_PROVENANCE, isPlantOverlay, mergePlants, type PlantOverlay } from '../src/merge';
 
 const root = resolve(__dirname, '../../..');
@@ -76,7 +77,21 @@ if (existsSync(ppPhotosPath)) {
 }
 console.log(`Plantes avec photo : ${PLANTS.filter((p) => p.photo).length}/${PLANTS.length}`);
 
-const bundle = { version: DATA_VERSION, generatedAt: new Date().toISOString(), plants: PLANTS, pairs: PAIRS, rules: RULES, food: FOOD, suppliers: SUPPLIERS };
+// Rendements estimés pour les plantes comestibles sans fiche alimentaire (scripts/importers/permapeople.ts → parties comestibles).
+const FOOD_ALL = [...FOOD];
+const partsPath = resolve(root, 'packages/data/imports/permapeople-food.json');
+if (existsSync(partsPath)) {
+  const { items } = JSON.parse(readFileSync(partsPath, 'utf8')) as { items: Record<string, string[]> };
+  const known = new Set(FOOD.map((f) => f.plantId));
+  for (const p of PLANTS) {
+    const parts = !known.has(p.id) && p.functions.includes('EDIBLE') ? items[binomial(p.latin)] : undefined;
+    const f = parts && estimateFood(p, parts);
+    if (f) FOOD_ALL.push(f);
+  }
+  console.log(`Rendements estimés : ${FOOD_ALL.length - FOOD.length} plantes (en plus des ${FOOD.length} fiches vérifiées)`);
+}
+
+const bundle = { version: DATA_VERSION, generatedAt: new Date().toISOString(), plants: PLANTS, pairs: PAIRS, rules: RULES, food: FOOD_ALL, suppliers: SUPPLIERS };
 const bundlePath = resolve(root, 'apps/mobile/assets/data/plants-bundle.json');
 mkdirSync(dirname(bundlePath), { recursive: true });
 writeFileSync(bundlePath, JSON.stringify(bundle));
@@ -120,7 +135,7 @@ for (const rule of RULES) {
     `insert into relation_rule (selector_from, selector_to, type, strength, mechanism, confidence) values (${q(JSON.stringify(rule.from))}::jsonb, ${q(JSON.stringify(rule.to))}::jsonb, ${[rule.type, rule.strength, rule.mechanism, rule.confidence].map(q).join(', ')});`,
   );
 }
-for (const f of FOOD) {
+for (const f of FOOD_ALL) {
   lines.push(
     `insert into plant_food (plant_id, food_group, unit, yield_kg, edible_fraction, harvest_months, storage_months, kcal_100g, protein_100g, fat_100g, carbs_100g, source) values (${[f.plantId, f.group, f.unit, f.yieldKg, f.edibleFraction].map(q).join(', ')}, ARRAY[${f.harvestMonths.join(',')}]::smallint[], ${[f.storageMonths, f.per100g.kcal, f.per100g.protein, f.per100g.fat, f.per100g.carbs, f.source].map(q).join(', ')}) on conflict (plant_id) do update set yield_kg = excluded.yield_kg;`,
   );
@@ -133,4 +148,4 @@ for (const s of SUPPLIERS) {
 lines.push('commit;');
 writeFileSync(resolve(root, 'supabase/seed.sql'), lines.join('\n') + '\n');
 
-console.log(`Base v${DATA_VERSION} : ${PLANTS.length} plantes, ${FOOD.length} fiches alimentaires, ${PAIRS.length} paires, ${RULES.length} règles`);
+console.log(`Base v${DATA_VERSION} : ${PLANTS.length} plantes, ${FOOD_ALL.length} fiches alimentaires, ${PAIRS.length} paires, ${RULES.length} règles`);

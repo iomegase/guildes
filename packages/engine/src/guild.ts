@@ -1,3 +1,4 @@
+import { availabilityMonths, FOOD_GROUPS, plantAreaM2, type FoodData, type FoodGroup } from './autonomy';
 import { evaluatePlant } from './filter';
 import { completeness } from './quality';
 import { RelationIndex } from './relations';
@@ -11,7 +12,7 @@ import {
   Stratum,
 } from './types';
 
-export type GuildProfile = 'MAX_ASSOCIATIONS' | 'FRUITIER' | 'MEDICINAL' | 'POTAGER' | 'BALANCED';
+export type GuildProfile = 'MAX_ASSOCIATIONS' | 'FRUITIER' | 'MEDICINAL' | 'POTAGER' | 'BALANCED' | 'NOURRICIERE';
 
 export const PROFILE_LABEL_FR: Record<GuildProfile, string> = {
   MAX_ASSOCIATIONS: 'Maximum d’associations',
@@ -19,6 +20,7 @@ export const PROFILE_LABEL_FR: Record<GuildProfile, string> = {
   MEDICINAL: 'Médicinale & aromatique',
   POTAGER: 'Potagère',
   BALANCED: 'Équilibrée',
+  NOURRICIERE: 'Nourricière',
 };
 
 const KEY_FUNCTIONS: PlantFunction[] = [
@@ -70,6 +72,10 @@ export interface GuildRequest {
   areaM2?: number;
   maxPlants?: number;
   beamWidth?: number;
+  /** Rendements (profil « Nourricière ») : sans eux, ce profil se comporte comme « Équilibrée ». */
+  food?: Map<string, FoodData>;
+  /** Poids de chaque groupe d'aliments (ex. 1 - couverture actuelle) : les manques comptent davantage. Défaut : 1. */
+  foodWeights?: Partial<Record<FoodGroup, number>>;
 }
 
 export interface Association {
@@ -91,7 +97,7 @@ export interface GuildProposal {
   label: string;
   members: GuildMember[];
   score: number;
-  breakdown: { associations: number; strata: number; functions: number; roots: number; categories: number; site: number; penalties: number };
+  breakdown: { associations: number; strata: number; functions: number; roots: number; categories: number; site: number; food: number; penalties: number };
   associations: Association[];
   missingFunctions: PlantFunction[];
   areaM2: number;
@@ -111,6 +117,23 @@ interface Ctx {
   prefs: Map<Category, number>;
   assocWeight: number;
   area: number;
+  /** Profil « Nourricière » : rendements et poids par groupe. */
+  food?: Map<string, FoodData>;
+  foodWeights?: Record<FoodGroup, number>;
+}
+
+/** Production annuelle à maturité d'un pied (kg comestibles) ; planches : rendement au m² × emprise. */
+export function plantAnnualKg(p: Plant, f: FoodData): number {
+  const qty = f.unit === 'PLANT' ? 1 : plantAreaM2(p);
+  return qty * f.yieldKg * f.edibleFraction;
+}
+
+/** Valeur nourricière d'une plante : groupe recherché, quantité (rendement décroissant), conservation ; estimation = moins de poids. */
+function foodValue(p: Plant, ctx: Ctx): number {
+  const f = ctx.food?.get(p.id);
+  if (!f || !ctx.foodWeights) return 0;
+  const v = ctx.foodWeights[f.group] * 2 * Math.log1p(plantAnnualKg(p, f)) + Math.min(f.storageMonths, 6) * 0.15;
+  return f.estimated ? v * 0.6 : v;
 }
 
 interface State {
@@ -183,6 +206,17 @@ function scoreSet(ids: string[], ctx: Ctx) {
   // Complémentarité racinaire : des profondeurs différentes partagent mieux l'eau et les nutriments.
   const depths = new Set(plants.map((p) => p.traits?.rootDepth).filter(Boolean));
   const roots = 1.5 * depths.size;
+  // Profil nourricier : production utile, et récoltes étalées sur l'année (moins de mois de soudure).
+  let food = 0;
+  if (ctx.foodWeights) {
+    const months = new Set<number>();
+    for (const p of plants) {
+      food += foodValue(p, ctx);
+      const f = ctx.food?.get(p.id);
+      if (f) for (const m of availabilityMonths(f)) months.add(m);
+    }
+    food += 0.4 * months.size;
+  }
   let categories = 0;
   let site = 0;
   let penalties = 0;
@@ -198,8 +232,8 @@ function scoreSet(ids: string[], ctx: Ctx) {
     if (p.invasive) penalties += 1;
   }
   return {
-    total: associations + strata + functions + roots + categories + site - penalties,
-    breakdown: { associations, strata, functions, roots, categories, site, penalties },
+    total: associations + strata + functions + roots + categories + site + food - penalties,
+    breakdown: { associations, strata, functions, roots, categories, site, food, penalties },
     fnSet,
   };
 }
@@ -259,7 +293,9 @@ function buildCtx(req: GuildRequest, profile: GuildProfile): { ctx: Ctx; pool: P
   const minArea = Math.max(0, ...seed.map((id) => footprint(byId.get(id)!)));
   const area = Math.max(req.areaM2 ?? 60, minArea);
   const { prefs, assocWeight } = profileContext(profile, req.categories);
-  const ctx: Ctx = { byId, idx: req.index, siteScore, prefs, assocWeight, area };
+  const nourish = profile === 'NOURRICIERE' && !!req.food;
+  const foodWeights = nourish ? (Object.fromEntries(FOOD_GROUPS.map((g) => [g, req.foodWeights?.[g] ?? 1])) as Record<FoodGroup, number>) : undefined;
+  const ctx: Ctx = { byId, idx: req.index, siteScore, prefs, assocWeight, area, food: nourish ? req.food : undefined, foodWeights };
   return { ctx, pool: preselect(pool, seed, ctx), seed };
 }
 
@@ -279,6 +315,7 @@ function preselect(pool: Plant[], seed: string[], ctx: Ctx): Plant[] {
     s += 2 * p.functions.filter((f) => KEY_FUNCTIONS.includes(f)).length;
     for (const id of seed) s += ctx.idx.value(id, p.id) * ctx.assocWeight;
     if (p.estimated?.length) s -= 1; // fiche importée avec des valeurs estimées : à score égal, la fiche vérifiée passe devant
+    s += foodValue(p, ctx);
     return s;
   };
   const byStratum = new Map<Stratum, { p: Plant; s: number }[]>();
