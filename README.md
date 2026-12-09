@@ -34,6 +34,11 @@ npx expo run:android        # ou run:ios — build de développement
 **Expo Go ne suffit pas** : MapLibre est un module natif. Il faut un build de développement
 (`npx expo run:android|ios` en local, ou `npx eas-cli@latest build --profile development`).
 
+## Nouveau en v0.17 — potager plus facile à gérer
+
+- Bouton ✕ sur chaque culture du potager ; « Vider le potager » avec confirmation.
+- Mes guildes sans guilde : rappel que le potager reste compté dans l'autonomie, avec un lien.
+
 ## Nouveau en v0.16 — plantes toxiques signalées
 
 - Deux niveaux (`toxicityInfo`) : **plante toxique** (rouge : mention Permapeople « Toxic », « Poisonous… ») et **précaution** (orange : partie à éviter, ex. pépins, noyaux). Mentions Permapeople traduites ; « Weed potential » n'est plus affiché.

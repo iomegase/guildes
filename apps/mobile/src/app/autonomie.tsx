@@ -21,7 +21,8 @@ const LEVELS = [0.3, 0.6, 0.9, 1];
 const YEARS = [1, 3, 5, 8, 12];
 
 export default function Autonomie() {
-  const { guilds, beds, household, setHousehold, addBed, updateBed, removeBed, site, soil, filters } = useApp();
+  const { guilds, beds, household, setHousehold, addBed, updateBed, removeBed, clearBeds, site, soil, filters } = useApp();
+  const [confirmClear, setConfirmClear] = useState(false);
   const [year, setYear] = useState(5);
   const [peopleText, setPeopleText] = useState(household.people ? String(household.people) : '');
   const [q, setQ] = useState('');
@@ -114,7 +115,7 @@ export default function Autonomie() {
         <View style={styles.sumRow}>
           <View style={{ flex: 1 }}>
             <Text style={styles.name}>Potager ({potagerM2} m²)</Text>
-            <Text style={styles.sub}>Cultures annuelles au m², en planches permanentes sur sol vivant.</Text>
+            <Text style={styles.sub}>{beds.length ? 'Cultures annuelles au m², en planches permanentes sur sol vivant.' : 'Aucune culture : ajoutez-en ci-dessous.'}</Text>
           </View>
           <Text style={styles.kg}>≈ {fmtKg(totalKg(prod) - guildKg)}</Text>
         </View>
@@ -130,13 +131,31 @@ export default function Autonomie() {
               <Pressable style={styles.step} onPress={() => (b.areaM2 <= 5 ? removeBed(b.id) : updateBed(b.id, b.areaM2 - 5))} accessibilityLabel={`Retirer 5 m² de ${p?.common}`}>
                 <Text style={styles.stepText}>−</Text>
               </Pressable>
-              <Text style={{ width: 50, textAlign: 'center', fontWeight: '700' }}>{b.areaM2} m²</Text>
+              <Text style={{ width: 46, textAlign: 'center', fontWeight: '700' }}>{b.areaM2} m²</Text>
               <Pressable style={styles.step} onPress={() => updateBed(b.id, b.areaM2 + 5)} accessibilityLabel={`Ajouter 5 m² de ${p?.common}`}>
                 <Text style={styles.stepText}>+</Text>
+              </Pressable>
+              <Pressable style={styles.removeBed} onPress={() => removeBed(b.id)} accessibilityRole="button" accessibilityLabel={`Retirer ${p?.common} du potager`}>
+                <Text style={styles.removeBedText}>✕</Text>
               </Pressable>
             </View>
           );
         })}
+        {beds.length ? (
+          confirmClear ? (
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'flex-end' }}>
+              <Text style={styles.sub}>Retirer les {beds.length} cultures ?</Text>
+              <SmallButton title="Annuler" onPress={() => setConfirmClear(false)} />
+              <Pressable style={styles.clearBtn} onPress={() => { clearBeds(); setConfirmClear(false); }} accessibilityRole="button">
+                <Text style={styles.clearText}>Vider</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Pressable onPress={() => setConfirmClear(true)} accessibilityRole="button" style={{ alignSelf: 'flex-end', paddingVertical: 6 }}>
+              <Text style={styles.clearLink}>Vider le potager</Text>
+            </Pressable>
+          )
+        ) : null}
         <TextInput style={styles.input} placeholder="Ajouter une culture (lentille, courge, carotte…)" value={q} onChangeText={setQ} />
         {bedCandidates.length ? (
           <View style={styles.row}>
@@ -315,6 +334,11 @@ const styles = StyleSheet.create({
   optName: { fontSize: 16, fontWeight: '700', color: C.text },
   sugg: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderTopWidth: 1, borderTopColor: C.border },
   name: { fontSize: 16, fontWeight: '700', color: C.text },
-  step: { width: 48, height: 48, borderRadius: 24, backgroundColor: C.chip, alignItems: 'center', justifyContent: 'center' },
+  removeBed: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.border, backgroundColor: '#fff' },
+  removeBedText: { fontSize: 16, fontWeight: '800', color: C.bad },
+  clearLink: { color: C.bad, fontWeight: '700', textDecorationLine: 'underline', fontSize: 14 },
+  clearBtn: { minHeight: 40, borderRadius: 20, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bad },
+  clearText: { color: '#fff', fontWeight: '700' },
+  step: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.chip, alignItems: 'center', justifyContent: 'center' },
   stepText: { fontSize: 24, fontWeight: '800', color: C.primary },
 });

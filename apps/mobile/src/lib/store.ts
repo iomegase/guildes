@@ -53,6 +53,7 @@ interface State {
   addBed: (b: Omit<Bed, 'id'>) => void;
   updateBed: (id: string, areaM2: number) => void;
   removeBed: (id: string) => void;
+  clearBeds: () => void;
   site?: SiteProfile;
   soil: Soil;
   filters: FilterOptions;
@@ -80,6 +81,7 @@ export const useApp = create<State>()(
       addBed: (b) => set((st) => ({ beds: [...st.beds, { ...b, id: newId() }] })),
       updateBed: (id, areaM2) => set((st) => ({ beds: st.beds.map((b) => (b.id === id ? { ...b, areaM2 } : b)) })),
       removeBed: (id) => set((st) => ({ beds: st.beds.filter((b) => b.id !== id) })),
+      clearBeds: () => set({ beds: [] }),
       setSite: (site) => set({ site }),
       setSoil: (s) => set((st) => ({ soil: { ...st.soil, ...s } })),
       setFilters: (f) => set((st) => ({ filters: { ...st.filters, ...f } })),

@@ -10,7 +10,8 @@ import { useApp, type SavedGuild } from '@/lib/store';
 const THUMBS = 6;
 
 export default function Guildes() {
-  const { guilds } = useApp();
+  const { guilds, beds } = useApp();
+  const potager = beds.reduce((a, b) => a + b.areaM2, 0);
   return (
     <Screen>
       {guilds.length === 0 ? (
@@ -18,6 +19,13 @@ export default function Guildes() {
           <H>Aucune guilde pour l’instant</H>
           <Muted>Choisissez une plante que vous aimez : l’app propose des guildes complètes autour d’elle.</Muted>
           <BigButton title="Partir d’une plante" onPress={() => router.push('/pivot')} />
+          {potager ? (
+            <Pressable onPress={() => router.push('/autonomie')} accessibilityRole="link">
+              <Text style={styles.potager}>
+                Votre potager ({potager} m², {beds.length} culture{beds.length > 1 ? 's' : ''}) reste compté dans l’autonomie. <Text style={{ textDecorationLine: 'underline' }}>Le voir</Text>
+              </Text>
+            </Pressable>
+          ) : null}
         </Card>
       ) : null}
       {guilds.map((g) => (
@@ -76,6 +84,7 @@ const styles = StyleSheet.create({
   more: { width: 40, height: 40, borderRadius: 8, backgroundColor: C.chip, alignItems: 'center', justifyContent: 'center' },
   moreText: { fontWeight: '700', color: C.text },
   stats: { fontSize: 15, fontWeight: '700', color: C.text },
+  potager: { fontSize: 14, color: C.muted },
   delete: { minHeight: 40, borderRadius: 20, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bad },
   deleteText: { color: '#fff', fontWeight: '700' },
 });
