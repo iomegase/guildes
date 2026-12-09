@@ -34,6 +34,14 @@ npx expo run:android        # ou run:ios — build de développement
 **Expo Go ne suffit pas** : MapLibre est un module natif. Il faut un build de développement
 (`npx expo run:android|ios` en local, ou `npx eas-cli@latest build --profile development`).
 
+## Nouveau en v0.9 — version web en ligne (M3)
+
+- **https://iomegase.github.io/guildes/** : publiée automatiquement par GitHub Actions à chaque push sur `main`
+  (tests, puis `npm run build:web` dans `apps/mobile`, puis GitHub Pages). Le GPS fonctionne (https).
+- **Installable sur iPhone** : Safari → Partager → « Sur l'écran d'accueil » : l'app s'ouvre en plein écran.
+- Construction locale : `cd apps/mobile && npm run build:web` (dossier `dist/`). L'app est servie sous `/guildes` :
+  en développement, ouvrir http://localhost:8081/guildes/.
+
 ## Nouveau en v0.8 — données fiabilisées (M2)
 
 - **Nutrition Ciqual 2025** (ANSES, CC BY 4.0) pour 90 des 140 aliments (78 auparavant avec la table 2020, plus

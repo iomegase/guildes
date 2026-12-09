@@ -28,7 +28,9 @@
       ]
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "bundler": "metro"
     },
     "plugins": [
       "expo-router",
@@ -41,6 +43,9 @@
       ],
       "@maplibre/maplibre-react-native"
     ],
-    "scheme": "guildes"
+    "scheme": "guildes",
+    "experiments": {
+      "baseUrl": "/guildes"
+    }
   }
 }
