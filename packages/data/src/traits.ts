@@ -22,8 +22,8 @@ robinier|S|S|D|5-6|0|P|X|2|2|s,k|écorce, graines, feuilles
 bouleau|S|S|S|4|0|P|F|1|2|s|
 murier-blanc|P|S|M|4-5|0|I|X|2|1|c,s|
 cormier|S|T|D|5|0|M|F|2|2|s,g|
-pommier|C|S|M|4-5|1|I|F|1|1|g|pépins (amygdaline)
-poirier|C|T|D|4|1|I|F|1|1|g|
+pommier|C|S|M|4-5|1|I|X|1|1|g|pépins (amygdaline)
+poirier|C|T|D|4|1|I|E|1|1|g|
 prunier|P|S|M|4|1|I|E|1|1|g,k|noyaux
 mirabellier|S|S|M|4|1|I|E|1|1|g|noyaux
 abricotier|S|S|M|3|1|I|X|2|0|g|amandes des noyaux

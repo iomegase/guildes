@@ -86,6 +86,10 @@ describe('scénarios réels', () => {
 });
 
 describe('traits et fiabilité', () => {
+  it('fruitiers domestiqués : pas indigènes de France (pommier, poirier, prunier, noyer)', () => {
+    const byId = new Map(PLANTS.map((p) => [p.id, p]));
+    for (const id of ['pommier', 'poirier', 'prunier', 'noyer']) expect(byId.get(id)?.traits?.native, id).not.toBe('FR');
+  });
   it('les traits référencent des plantes existantes', async () => {
     const { TRAITS } = await import('../src');
     const ids = new Set(PLANTS.map((p) => p.id));

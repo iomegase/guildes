@@ -34,6 +34,15 @@ npx expo run:android        # ou run:ios — build de développement
 **Expo Go ne suffit pas** : MapLibre est un module natif. Il faut un build de développement
 (`npx expo run:android|ios` en local, ou `npx eas-cli@latest build --profile development`).
 
+## Nouveau en v0.8 — données fiabilisées (M2)
+
+- **Nutrition Ciqual 2025** (ANSES, CC BY 4.0) pour 90 des 140 aliments (78 auparavant avec la table 2020, plus
+  imports manuels) ; codes Ciqual épinglés, fichier `packages/data/imports/ciqual-food.json` versionné.
+- **Plantes de bord d'eau** (besoin en eau 5, ex. aulne glutineux) : avertissement « demande un sol engorgé ou un bord
+  de cours d'eau » (−30) quand le sol n'est pas hydromorphe, au lieu d'un simple « un peu sec ».
+- **Indigénat corrigé** : pommier (domestiqué en Asie centrale) → exotique, poirier cultivé → Europe.
+- En attente : Baseflor (API Tela Botanica en maintenance, site de l'auteur fermé) et USDA PLANTS (API en panne).
+
 ## Nouveau en v0.7 — climat Météo-France (hors-ligne)
 
 - **Normales Météo-France 1991-2020** de 1 456 stations embarquées dans l'app (`assets/data/climate-stations.json`,
@@ -113,14 +122,15 @@ npx expo run:android        # ou run:ios — build de développement
 - **11 plantes ajoutées** : légumineuses sèches (haricot sec, haricot d'Espagne, pois chiche, lentille, lupin blanc doux, soja),
   pseudo-céréales (quinoa, amarante), oléagineux (lin, cameline, courge à graines nues).
 - **140 fiches alimentaires** (`packages/data/src/food.ts`) : groupe, rendement « jardin », part comestible, mois de récolte,
-  conservation, nutrition pour 100 g. **Valeurs estimées**, à remplacer par Ciqual et des références de rendement.
+  conservation, nutrition pour 100 g. Nutrition Ciqual 2025 (90 aliments) ; **rendements estimés**.
 - **Moteur** (`packages/engine/src/autonomy.ts`) : production du jardin selon l'âge des arbres, couverture par groupe
   (fruits, légumes, légumineuses, fruits à coque et graines, féculents) et par nutriment (énergie, protéines, lipides),
   disponibilité mois par mois (récolte + conservation), **période de soudure**, suggestions pour combler les manques.
 - **Écran « Autonomie alimentaire »** : nombre de personnes **optionnel**, niveau visé (30 à 100 %), année 1 à 12,
   planches / clairières MSV en m², guildes comptées automatiquement.
 - Les propositions de guildes affichent la récolte annuelle estimée à maturité.
-- **Importeur Ciqual** : `npx tsx scripts/importers/ciqual.ts --file ./downloads/ciqual.csv`, puis `npm run build:data`.
+- **Importeur Ciqual** : `npx tsx scripts/importers/ciqual.ts` (télécharge la table 2025 depuis Zenodo, ~3 Mo, CC BY 4.0), puis `npm run build:data`.
+  Codes Ciqual épinglés par plante ; 90 aliments sur 140 (les autres — fruits sauvages, vivaces rares — restent estimés).
 - Migration `0002_autonomie.sql` : `plant_food`, `garden_bed`, `harvest_log` (récoltes réelles), `household_goal`.
 
 ## Ce qui fonctionne

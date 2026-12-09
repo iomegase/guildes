@@ -87,7 +87,11 @@ export function evaluatePlant(
   const w = opts.useWater ? siteWaterIndex(site) : undefined;
   if (w != null) {
     const deficit = plant.water - w;
-    if (deficit >= 2) {
+    if (plant.water >= 5 && (site.hydromorphy ?? 0) === 0) {
+      // Plante de bord d'eau / sol engorgé : la pluie seule ne suffit pas.
+      score -= 30;
+      reasons.push({ code: 'NEEDS_WET_SOIL', severity: 'warn', message: 'Demande un sol engorgé ou un bord de cours d’eau' });
+    } else if (deficit >= 2) {
       score -= 30;
       reasons.push({ code: 'TOO_DRY', severity: 'warn', message: 'Trop sec : irrigation nécessaire' });
     } else if (deficit === 1) {

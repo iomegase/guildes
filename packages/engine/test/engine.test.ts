@@ -107,6 +107,17 @@ describe('filtrage', () => {
     const r = evaluatePlant(P('x', { water: 4 }), { annualRain: 600, summerRain: 80 });
     expect(r.reasons.some((x) => x.code === 'TOO_DRY')).toBe(true);
   });
+  it('eau : plante de bord d’eau sur sol non engorgé (aulne, Cantal 1 150 mm)', () => {
+    const alder = P('aulne', { water: 5, hydromorphyTolerance: 2 });
+    const site = { annualRain: 1150, summerRain: 250 };
+    const r = evaluatePlant(alder, site);
+    expect(r.reasons.some((x) => x.code === 'NEEDS_WET_SOIL')).toBe(true);
+    expect(r.score).toBeLessThanOrEqual(70);
+    // Sol engorgé : l’aulne est à sa place.
+    expect(evaluatePlant(alder, { ...site, hydromorphy: 2 }).reasons.some((x) => x.code.startsWith('NEEDS_WET') || x.code.includes('DRY'))).toBe(false);
+    // Une plante d’eau 4 n’est pas concernée.
+    expect(evaluatePlant(P('y', { water: 4 }), site).reasons).toEqual([]);
+  });
   it('groupe par strate et trie', () => {
     const res = matchByStratum([apple, P('b', { strata: ['SHRUB'], phMin: 4, phMax: 5 })], { ph: 6.5 });
     expect(res.SUBCANOPY[0].plant.id).toBe('pommier');

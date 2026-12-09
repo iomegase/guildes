@@ -95,7 +95,7 @@ export default function Autonomie() {
             {Math.round(prod.nutrients.kcal / 1000)} Mcal · {Math.round(prod.nutrients.protein / 1000)} kg de protéines par an
           </Muted>
         )}
-        <Muted>Estimations indicatives (rendements « jardin » à affiner avec vos récoltes). La vitamine B12 ne vient pas des plantes.</Muted>
+        <Muted>Rendements estimés (« jardin », à affiner avec vos récoltes) ; valeurs nutritionnelles : table Ciqual 2025 de l’ANSES pour la plupart des aliments. La vitamine B12 ne vient pas des plantes.</Muted>
       </Card>
 
       <Card>

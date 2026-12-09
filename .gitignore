@@ -7,6 +7,7 @@ android/
 apps/mobile/.env
 packages/data/imports/*
 !packages/data/imports/photos.json
+!packages/data/imports/ciqual-food.json
 .DS_Store
 .env
 .env.*

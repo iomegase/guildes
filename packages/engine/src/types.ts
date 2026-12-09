@@ -190,6 +190,7 @@ export interface Reason {
     | 'TOO_DRY'
     | 'DRYISH'
     | 'TOO_WET'
+    | 'NEEDS_WET_SOIL'
     | 'LOW_LIGHT'
     | 'LATE_FROST'
     | 'DROUGHT'

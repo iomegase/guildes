@@ -32,13 +32,16 @@ if (overlays.length) {
 // Applique la nutrition Ciqual si l'import a été lancé (scripts/importers/ciqual.ts).
 const ciqualPath = resolve(root, 'packages/data/imports/ciqual-food.json');
 if (existsSync(ciqualPath)) {
-  const { items } = JSON.parse(readFileSync(ciqualPath, 'utf8')) as { items: Record<string, { per100g: (typeof FOOD)[number]['per100g'] }> };
+  const { source, items } = JSON.parse(readFileSync(ciqualPath, 'utf8')) as {
+    source: string;
+    items: Record<string, { code: string; equivalent?: string; per100g: (typeof FOOD)[number]['per100g'] }>;
+  };
   let n = 0;
   for (const f of FOOD) {
     const c = items[f.plantId];
     if (c) {
       f.per100g = c.per100g;
-      f.source = `${f.source}; nutrition: ciqual-anses`;
+      f.source = `${f.source}; nutrition: ${source} ${c.code}${c.equivalent ? ` (valeurs du ${c.equivalent})` : ''}`;
       n++;
     }
   }
