@@ -2,11 +2,14 @@
  * Après `expo export -p web` : prépare dist/ pour GitHub Pages et l'installation sur l'écran d'accueil (iPhone).
  *  - 404.html = index.html : un lien direct (/guildes/plante/pommier) charge l'app, qui affiche la bonne page ;
  *  - .nojekyll : sinon GitHub Pages ignore le dossier « _expo » ;
- *  - manifeste + balises Apple : « Sur l'écran d'accueil » ouvre l'app en plein écran, avec son icône.
+ *  - manifeste + balises Apple : « Sur l'écran d'accueil » ouvre l'app en plein écran, avec son icône ;
+ *  - service worker (sw.js, voir service-worker.mjs) : l'app s'ouvre et fonctionne sans réseau.
  * Usage : node scripts/web-postbuild.mjs [dist] (base lue dans app.json → experiments.baseUrl).
  */
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { copyFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { relative, resolve } from 'node:path';
+import { registerSnippet, serviceWorkerSource } from './service-worker.mjs';
 
 const dist = resolve(process.argv[2] ?? 'dist');
 const app = JSON.parse(readFileSync('app.json', 'utf8')).expo;
@@ -50,9 +53,23 @@ if (!html.includes('manifest.webmanifest')) {
     .replace('<html lang="en">', '<html lang="fr">')
     .replace('httpEquiv=', 'http-equiv=')
     .replace('shrink-to-fit=no"', 'shrink-to-fit=no, viewport-fit=cover"')
-    .replace('</head>', `${head}</head>`);
+    .replace('</head>', `${head}${registerSnippet(base)}</head>`);
   writeFileSync(indexPath, html);
 }
+
+// Hors-ligne : tout le code (_expo/) et les fichiers de la racine sont mis en cache à l'installation ;
+// polices et icônes (assets/) le sont à leur premier usage. La version change avec le contenu.
+const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(resolve(dir, e.name)) : [resolve(dir, e.name)]));
+const files = walk(dist)
+  .map((f) => relative(dist, f).split('\\').join('/'))
+  .filter((f) => (f.startsWith('_expo/') || !f.includes('/')) && !f.endsWith('.map') && !['404.html', '.nojekyll', 'metadata.json', 'sw.js'].includes(f))
+  .sort();
+const version = createHash('sha256')
+  .update(files.join('\n') + readFileSync(indexPath, 'utf8'))
+  .digest('hex')
+  .slice(0, 12);
+writeFileSync(resolve(dist, 'sw.js'), serviceWorkerSource({ base, version, files }));
+console.log(`service worker ${version} : ${files.length} fichiers mis en cache à l'installation`);
 copyFileSync(indexPath, resolve(dist, '404.html'));
 writeFileSync(resolve(dist, '.nojekyll'), '');
 console.log(`dist prêt pour GitHub Pages (base ${base || '/'})`);

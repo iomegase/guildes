@@ -34,6 +34,16 @@ npx expo run:android        # ou run:ios — build de développement
 **Expo Go ne suffit pas** : MapLibre est un module natif. Il faut un build de développement
 (`npx expo run:android|ios` en local, ou `npx eas-cli@latest build --profile development`).
 
+## Nouveau en v0.12 — hors-ligne (M3)
+
+- **L'app s'ouvre sans réseau** une fois visitée en ligne : service worker généré au build (`apps/mobile/scripts/service-worker.mjs`, branché dans `web-postbuild.mjs`).
+  - Code de l'app : mis en cache à l'installation ; pages : réseau d'abord (3 s), sinon la version en cache.
+  - Photos (Wikimedia, Permapeople) et tuiles de carte IGN : gardées au fil de la consultation (800 photos, 1 500 tuiles au plus).
+  - Recherche d'adresse, sol et climat hors France : réseau nécessaire (message affiché sinon).
+  - Chaque déploiement change la version : l'ancien cache est supprimé, la nouvelle version est prise dès le retour en ligne.
+- Vérifié de bout en bout : visite en ligne, coupure réseau, puis accueil, catalogue et fiche du pommier (avec ses 19 photos) affichés hors-ligne.
+- Le serveur de développement (`expo start`) n'enregistre pas de service worker.
+
 ## Nouveau en v0.10 — 5 864 plantes (Permapeople) et nouvelle interface
 
 - **Base plantes : de 204 à 5 864 espèces.** Import de l'API [Permapeople](https://permapeople.org) (9 171 fiches, licence CC BY-SA 4.0, attribution affichée sur chaque fiche).
