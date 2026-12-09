@@ -1,0 +1,46 @@
+{
+  "expo": {
+    "name": "Guildes",
+    "slug": "guildes",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "fr.guildes.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Localiser votre terrain pour calculer altitude, climat et exposition."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "fr.guildes.app",
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Localiser votre terrain pour calculer altitude, climat et exposition."
+        }
+      ],
+      "@maplibre/maplibre-react-native"
+    ],
+    "scheme": "guildes"
+  }
+}

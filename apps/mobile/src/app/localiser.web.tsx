@@ -1,0 +1,151 @@
+import { useRef, useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import * as Location from 'expo-location';
+import { router } from 'expo-router';
+import { aspectLabelFr, formatUsdaZone } from '@guildes/engine';
+import { BigButton, C, Chip, Muted, Pill } from '@/components/ui';
+import { computeSiteProfile, fetchParcel, geocode, IGN_ATTRIBUTION, IGN_STYLE, recomputeZone, type GeocodeResult } from '@/lib/env';
+import { useApp } from '@/lib/store';
+
+type Mode = 'map' | 'address' | 'cadastre';
+
+export default function Localiser() {
+  const { site, setSite } = useApp();
+  const camera = useRef<{ flyTo: (o: unknown) => void } | null>(null);
+  const [point, setPoint] = useState<[number, number] | undefined>(site ? [site.lon, site.lat] : undefined);
+  const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<Mode>('map');
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<GeocodeResult[]>([]);
+  const [insee, setInsee] = useState('');
+  const [section, setSection] = useState('');
+  const [numero, setNumero] = useState('');
+  const [message, setMessage] = useState<string>();
+  const [altEdit, setAltEdit] = useState('');
+
+  async function analyse(lon: number, lat: number) {
+    setPoint([lon, lat]);
+    camera.current?.flyTo({ center: [lon, lat], zoom: 17, duration: 800 });
+    setBusy(true);
+    setMessage(undefined);
+    const p = await computeSiteProfile(lon, lat);
+    setSite(p);
+    setBusy(false);
+    if (p.errors.length) setMessage(p.errors.join('\n'));
+  }
+
+  async function useMyPosition() {
+    const { status } = await Location.requestForegroundPermissionsAsync();
+    if (status !== 'granted') return setMessage('Autorisation de localisation refusée');
+    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+    analyse(pos.coords.longitude, pos.coords.latitude);
+  }
+
+  async function searchAddress() {
+    try {
+      setResults(await geocode(query));
+    } catch {
+      setMessage('Recherche d’adresse impossible (réseau ?)');
+    }
+  }
+
+  async function searchParcel() {
+    try {
+      setBusy(true);
+      const p = await fetchParcel(insee, section, numero);
+      setBusy(false);
+      if (!p) return setMessage('Parcelle introuvable');
+      analyse(p.centroid[0], p.centroid[1]);
+    } catch {
+      setBusy(false);
+      setMessage('Cadastre indisponible (réseau ?)');
+    }
+  }
+
+  function applyManualAltitude() {
+    const alt = Number(altEdit.replace(',', '.'));
+    if (!site || !Number.isFinite(alt)) return;
+    const usdaZone = site.climate && site.altitude != null ? recomputeZone(site.climate, site.altitude, alt) : site.usdaZone;
+    setSite({ ...site, altitude: alt, altitudeSource: 'manual', usdaZone });
+    setAltEdit('');
+  }
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, backgroundColor: '#7d8f5a', alignItems: 'center', justifyContent: 'center' }}>
+          <View style={styles.pin} />
+          <Text style={{ color: '#fff', marginTop: 8 }}>Carte IGN (aperçu web)</Text>
+        </View>
+        <Text style={styles.attrib}>{IGN_ATTRIBUTION}</Text>
+      </View>
+
+      <ScrollView style={styles.panel} contentContainerStyle={{ gap: 10, padding: 16 }} keyboardShouldPersistTaps="handled">
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Chip label="Carte / GPS" active={mode === 'map'} onPress={() => setMode('map')} />
+          <Chip label="Adresse" active={mode === 'address'} onPress={() => setMode('address')} />
+          <Chip label="Cadastre" active={mode === 'cadastre'} onPress={() => setMode('cadastre')} />
+        </View>
+
+        {mode === 'map' ? (
+          <>
+            <Muted>Touchez la carte à l’endroit du prélèvement de sol, ou :</Muted>
+            <BigButton title="📍 Ma position" onPress={useMyPosition} />
+          </>
+        ) : null}
+
+        {mode === 'address' ? (
+          <>
+            <TextInput style={styles.input} placeholder="Adresse de la ferme" value={query} onChangeText={setQuery} onSubmitEditing={searchAddress} returnKeyType="search" />
+            <BigButton title="Rechercher" onPress={searchAddress} />
+            {results.map((r) => (
+              <Chip key={r.label} label={r.label} onPress={() => { setInsee(r.citycode ?? ''); analyse(r.lon, r.lat); }} />
+            ))}
+          </>
+        ) : null}
+
+        {mode === 'cadastre' ? (
+          <>
+            <TextInput style={styles.input} placeholder="Code INSEE de la commune (ex. 09130)" keyboardType="number-pad" value={insee} onChangeText={setInsee} />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <TextInput style={[styles.input, { flex: 1 }]} placeholder="Section (ex. F)" autoCapitalize="characters" value={section} onChangeText={setSection} />
+              <TextInput style={[styles.input, { flex: 1 }]} placeholder="Numéro (ex. 114)" keyboardType="number-pad" value={numero} onChangeText={setNumero} />
+            </View>
+            <BigButton title="Trouver la parcelle" onPress={searchParcel} disabled={!insee || !section || !numero} />
+            <Muted>Astuce : la recherche par adresse renseigne le code INSEE.</Muted>
+          </>
+        ) : null}
+
+        {busy ? <ActivityIndicator color={C.primary} size="large" /> : null}
+        {message ? <Text style={{ color: C.bad }}>{message}</Text> : null}
+
+        {site && !busy ? (
+          <>
+            <View style={styles.pills}>
+              <Pill label={`Altitude${site.altitudeSource === 'manual' ? ' (saisie)' : ''}`} value={site.altitude != null ? `${site.altitude} m` : '—'} />
+              <Pill label="Exposition" value={aspectLabelFr(site.aspectDeg)} />
+              <Pill label="Pente" value={site.slopeDeg != null ? `${site.slopeDeg}°` : '—'} />
+              <Pill label="Pluie" value={site.climate ? `${site.climate.annualRain} mm` : '—'} />
+              <Pill label="Été (juin-août)" value={site.climate ? `${site.climate.summerRain} mm` : '—'} />
+              <Pill label="Jours de gel" value={site.climate ? `${site.climate.frostDaysPerYear}` : '—'} />
+              <Pill label="Zone USDA" value={site.usdaZone != null ? formatUsdaZone(site.usdaZone) : '—'} />
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <TextInput style={[styles.input, { flex: 1 }]} placeholder="Corriger l’altitude (m)" keyboardType="numeric" value={altEdit} onChangeText={setAltEdit} />
+              <BigButton title="OK" variant="secondary" onPress={applyManualAltitude} />
+            </View>
+            <BigButton title="Continuer → Sol" onPress={() => router.push('/sol')} />
+          </>
+        ) : null}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  panel: { maxHeight: '55%', backgroundColor: C.bg, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
+  pin: { width: 22, height: 22, borderRadius: 11, backgroundColor: C.bad, borderWidth: 3, borderColor: '#fff' },
+  attrib: { position: 'absolute', bottom: 4, right: 6, fontSize: 10, color: '#fff', textShadowColor: '#000', textShadowRadius: 2 },
+  input: { minHeight: 52, borderRadius: 12, borderWidth: 1, borderColor: C.border, backgroundColor: '#fff', paddingHorizontal: 14, fontSize: 16 },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+});
