@@ -13,10 +13,19 @@ export interface GuildSummary {
   estimatedKg: number;
 }
 
-/** Résumé d'une guilde (enregistrée ou proposée) : même contenu partout dans l'app. */
-export function summarizeGuild(ids: string[], areaM2?: number): GuildSummary {
-  const proposal = describeGuild({ plants: PLANTS, index: RELATIONS, areaM2 }, ids);
-  const prod = gardenProduction({ plants: proposal.members.map((m) => ({ plantId: m.plant.id, count: 1 })), beds: [] }, PLANT_BY_ID, FOOD_BY_ID, MATURITY_YEAR);
+/**
+ * Résumé d'une guilde (enregistrée ou proposée) : même contenu partout dans l'app.
+ * Les cultures de son potager comptent dans les associations, les fonctions et les récoltes (au m²).
+ */
+export function summarizeGuild(ids: string[], areaM2?: number, beds: { plantId: string; areaM2: number }[] = []): GuildSummary {
+  const bedIds = new Set(beds.map((b) => b.plantId));
+  const proposal = describeGuild({ plants: PLANTS, index: RELATIONS, areaM2 }, [...ids, ...bedIds]);
+  const prod = gardenProduction(
+    { plants: proposal.members.filter((m) => ids.includes(m.plant.id)).map((m) => ({ plantId: m.plant.id, count: 1 })), beds },
+    PLANT_BY_ID,
+    FOOD_BY_ID,
+    MATURITY_YEAR,
+  );
   return {
     proposal,
     strata: new Set(proposal.members.map((m) => m.plant.strata[0])).size,

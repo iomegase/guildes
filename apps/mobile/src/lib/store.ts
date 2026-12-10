@@ -25,6 +25,8 @@ export interface SavedGuild {
   members: { plantId: string; x: number; y: number }[];
   areaM2: number;
   site?: SiteConditions;
+  /** Potager de la guilde : cultures au m² en lisière ou dans les clairières, associées aux plantes de la guilde. */
+  beds?: Bed[];
   createdAt: string;
   updatedAt: string;
 }
@@ -54,6 +56,12 @@ interface State {
   updateBed: (id: string, areaM2: number) => void;
   removeBed: (id: string) => void;
   clearBeds: () => void;
+  /** Potager d'une guilde : ajoute (ou agrandit) une culture, change sa surface, la retire. */
+  addGuildBed: (guildId: string, plantId: string, areaM2: number) => void;
+  updateGuildBed: (guildId: string, bedId: string, areaM2: number) => void;
+  removeGuildBed: (guildId: string, bedId: string) => void;
+  /** Rattache des cultures du potager hors guilde à des guildes (bedId → guildId). */
+  attachBeds: (assign: Record<string, string>) => void;
   site?: SiteProfile;
   soil: Soil;
   filters: FilterOptions;
@@ -82,6 +90,38 @@ export const useApp = create<State>()(
       updateBed: (id, areaM2) => set((st) => ({ beds: st.beds.map((b) => (b.id === id ? { ...b, areaM2 } : b)) })),
       removeBed: (id) => set((st) => ({ beds: st.beds.filter((b) => b.id !== id) })),
       clearBeds: () => set({ beds: [] }),
+      addGuildBed: (guildId, plantId, areaM2) =>
+        set((st) => ({
+          guilds: st.guilds.map((g) => {
+            if (g.id !== guildId) return g;
+            const beds = g.beds ?? [];
+            const ex = beds.find((b) => b.plantId === plantId);
+            return {
+              ...g,
+              beds: ex ? beds.map((b) => (b.id === ex.id ? { ...b, areaM2: b.areaM2 + areaM2 } : b)) : [...beds, { id: newId(), plantId, areaM2 }],
+              updatedAt: new Date().toISOString(),
+            };
+          }),
+        })),
+      updateGuildBed: (guildId, bedId, areaM2) =>
+        set((st) => ({ guilds: st.guilds.map((g) => (g.id === guildId ? { ...g, beds: (g.beds ?? []).map((b) => (b.id === bedId ? { ...b, areaM2 } : b)) } : g)) })),
+      removeGuildBed: (guildId, bedId) =>
+        set((st) => ({ guilds: st.guilds.map((g) => (g.id === guildId ? { ...g, beds: (g.beds ?? []).filter((b) => b.id !== bedId) } : g)) })),
+      attachBeds: (assign) =>
+        set((st) => ({
+          beds: st.beds.filter((b) => !assign[b.id]),
+          guilds: st.guilds.map((g) => {
+            const moved = st.beds.filter((b) => assign[b.id] === g.id);
+            if (!moved.length) return g;
+            const beds = [...(g.beds ?? [])];
+            for (const m of moved) {
+              const i = beds.findIndex((b) => b.plantId === m.plantId);
+              if (i >= 0) beds[i] = { ...beds[i], areaM2: beds[i].areaM2 + m.areaM2 };
+              else beds.push(m);
+            }
+            return { ...g, beds };
+          }),
+        })),
       setSite: (site) => set({ site }),
       setSoil: (s) => set((st) => ({ soil: { ...st.soil, ...s } })),
       setFilters: (f) => set((st) => ({ filters: { ...st.filters, ...f } })),

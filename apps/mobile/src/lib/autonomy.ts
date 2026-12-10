@@ -1,16 +1,13 @@
 import { useMemo } from 'react';
 import { autonomyReport, FOOD_GROUPS, type FoodGroup, type GardenComposition } from '@guildes/engine';
 import { FOOD_BY_ID, PLANT_BY_ID } from './data';
+import { gardenOf } from './garden';
 import { useApp } from './store';
 
-/** Composition du jardin : plantes des guildes enregistrées + planches. */
+/** Composition du jardin : plantes des guildes, potagers des guildes et potager hors guilde. */
 export function useGardenComposition(): GardenComposition {
   const { guilds, beds } = useApp();
-  return useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const g of guilds) for (const m of g.members) counts.set(m.plantId, (counts.get(m.plantId) ?? 0) + 1);
-    return { plants: [...counts].map(([plantId, count]) => ({ plantId, count })), beds: beds.map((b) => ({ plantId: b.plantId, areaM2: b.areaM2 })) };
-  }, [guilds, beds]);
+  return useMemo(() => gardenOf(guilds, beds), [guilds, beds]);
 }
 
 /** Année de référence « à maturité » : la même pour les kilos affichés et pour le ciblage des manques. */

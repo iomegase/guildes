@@ -34,6 +34,13 @@ npx expo run:android        # ou run:ios — build de développement
 **Expo Go ne suffit pas** : MapLibre est un module natif. Il faut un build de développement
 (`npx expo run:android|ios` en local, ou `npx eas-cli@latest build --profile development`).
 
+## Nouveau en v0.18 — chaque guilde a son potager
+
+- **Potager de la guilde** (écran Composer) : cultures au m² en lisière ou dans les clairières, avec leurs partenaires dans la guilde (↔) et leurs incompatibilités (✕) ; elles comptent dans les associations positives, les fonctions et les récoltes de la guilde.
+- **Cultures qui profitent de cette guilde** (`suggestCrops`) : associées aux plantes de la guilde, sans incompatibilité, adaptées au terrain ; classées par variété des bénéfices (chaque mécanisme compte une fois), rendements vérifiés d'abord.
+- **Autonomie** : « Votre jardin » liste chaque guilde avec son potager et ses kilos ; « Ajouter au potager » range la culture dans la guilde où elle a le plus d'associations positives (`bestGuildFor`) et le dit ; sans guilde, le bouton propose d'en construire une.
+- Supprimer une guilde supprime son potager. Les cultures ajoutées avant (potager hors guilde) rejoignent automatiquement la guilde la mieux associée dès qu'une guilde existe.
+
 ## Nouveau en v0.17 — potager plus facile à gérer
 
 - Bouton ✕ sur chaque culture du potager ; « Vider le potager » avec confirmation.

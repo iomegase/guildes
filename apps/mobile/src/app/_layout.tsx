@@ -5,10 +5,13 @@ import { Pressable } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { sectionOf } from '@/components/section';
 import { F, SECTION } from '@/components/theme';
+import { useAttachOrphanBeds } from '@/lib/garden';
 
 export default function Layout() {
   // Sans attendre la police : le texte s'affiche aussitôt (police système), puis passe en Urbanist.
   useFonts({ Urbanist_400Regular, Urbanist_500Medium, Urbanist_600SemiBold, Urbanist_800ExtraBold });
+  // Potager hors guilde : rattaché aux guildes dès qu'il en existe une.
+  useAttachOrphanBeds();
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <Stack

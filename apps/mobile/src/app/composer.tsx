@@ -1,15 +1,16 @@
 import { useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { PanResponder, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { Text } from '@/components/AppText';
 import Svg, { Circle, Line } from 'react-native-svg';
 import { router, useLocalSearchParams } from 'expo-router';
-import { STRATUM_LABEL_FR, suggestNext, type Stratum } from '@guildes/engine';
+import { evaluatePlant, gardenProduction, isBedCrop, STRATUM_LABEL_FR, suggestCrops, suggestNext, type Stratum } from '@guildes/engine';
 import { FN_LABEL } from '@/components/FilterPanel';
 import { PlantThumb } from '@/components/PlantPhoto';
-import { BigButton, C, Card, H, Muted, PlantLine, Screen, SmallButton } from '@/components/ui';
+import { BigButton, C, Card, Chip, H, Muted, PlantLine, Screen, SmallButton } from '@/components/ui';
 import { plantRole, summarizeGuild } from '@/lib/guild-summary';
 import { ToxicityNote, ToxicTag } from '@/components/Toxicity';
-import { PLANT_BY_ID, PLANTS, RELATIONS } from '@/lib/data';
+import { FOOD_BY_ID, PLANT_BY_ID, PLANTS, RELATIONS, searchPlants } from '@/lib/data';
+import { MATURITY_YEAR } from '@/lib/autonomy';
 import { pushGuild } from '@/lib/supabase';
 import { useApp, type SavedGuild } from '@/lib/store';
 
@@ -25,7 +26,8 @@ const STRATUM_COLOR: Record<Stratum, string> = {
 
 export default function Composer() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { guilds, saveGuild, filters, categories } = useApp();
+  const { guilds, saveGuild, filters, categories, addGuildBed, updateGuildBed, removeGuildBed } = useApp();
+  const [cropQuery, setCropQuery] = useState('');
   const guild = guilds.find((g) => g.id === id);
   const { width } = useWindowDimensions();
   const [selected, setSelected] = useState<string>();
@@ -36,26 +38,46 @@ export default function Composer() {
   const radiusM = guild ? Math.sqrt(guild.areaM2 / Math.PI) : 5;
   const scale = size / 2 / (radiusM + 1);
   const ids = guild?.members.map((m) => m.plantId) ?? [];
+  const beds = guild?.beds ?? [];
+  const bedIds = beds.map((b) => b.plantId);
 
   const suggestions = useMemo(
     () => (guild ? suggestNext({ plants: PLANTS, index: RELATIONS, site: guild.site, filters, categories, areaM2: guild.areaM2 }, ids, 8) : []),
     [guild, filters, categories],
   );
   const conflicts = useMemo(() => {
+    const all = [...new Set([...ids, ...bedIds])];
     const out: string[] = [];
-    for (let i = 0; i < ids.length; i++)
-      for (let j = i + 1; j < ids.length; j++) {
-        const e = RELATIONS.get(ids[i], ids[j]);
-        if (e?.type === 'ANTAGONIST') out.push(`${PLANT_BY_ID.get(ids[i])?.common} ✕ ${PLANT_BY_ID.get(ids[j])?.common} : ${e.mechanism}`);
+    for (let i = 0; i < all.length; i++)
+      for (let j = i + 1; j < all.length; j++) {
+        const e = RELATIONS.get(all[i], all[j]);
+        if (e?.type === 'ANTAGONIST') out.push(`${PLANT_BY_ID.get(all[i])?.common} ✕ ${PLANT_BY_ID.get(all[j])?.common} : ${e.mechanism}`);
       }
     return out;
   }, [guild]);
 
-  const sum = useMemo(() => summarizeGuild(ids, guild?.areaM2), [guild]);
+  const sum = useMemo(() => summarizeGuild(ids, guild?.areaM2, beds), [guild]);
+  const partnersOf = useMemo(() => new Map(sum.proposal.members.map((m) => [m.plant.id, m.partners])), [sum]);
+  // Cultures qui profitent de la guilde : associées à ses plantes, sans incompatibilité, adaptées au terrain.
+  const cropIdeas = useMemo(
+    () =>
+      guild
+        ? suggestCrops(RELATIONS, PLANTS, FOOD_BY_ID, ids, {
+            exclude: new Set(bedIds),
+            allowed: guild.site ? (p) => evaluatePlant(p, guild.site!, filters).status !== 'excluded' : undefined,
+          })
+        : [],
+    [guild, filters],
+  );
+  const cropResults = useMemo(
+    () => (cropQuery.length >= 2 ? searchPlants(cropQuery, 60).filter((p) => isBedCrop(p, FOOD_BY_ID.get(p.id))).slice(0, 8) : []),
+    [cropQuery],
+  );
   // Plantes rangées par strate, de la canopée aux racines (ordre du résumé).
   const byStratum = useMemo(() => {
     const out: { stratum: Stratum; plants: typeof sum.proposal.members }[] = [];
     for (const m of sum.proposal.members) {
+      if (!ids.includes(m.plant.id)) continue; // les cultures du potager ont leur propre partie
       const s0 = m.plant.strata[0];
       const last = out[out.length - 1];
       if (last?.stratum === s0) last.plants.push(m);
@@ -76,7 +98,7 @@ export default function Composer() {
   };
 
   return (
-    <Screen hero={{ title: guild.name, lead: `${guild.members.length} plantes sur environ ${Math.round(guild.areaM2)} m².` }}>
+    <Screen hero={{ title: guild.name, lead: `${guild.members.length} plantes sur environ ${Math.round(guild.areaM2)} m²${beds.length ? `, et ${beds.reduce((a, b) => a + b.areaM2, 0)} m² de potager` : ''}.` }}>
       <Card>
         <View style={styles.stats}>
           <Stat value={`${sum.strata}/7`} label="strates" />
@@ -200,6 +222,72 @@ export default function Composer() {
         </Card>
       ) : null}
 
+      <H>Potager de la guilde</H>
+      <Muted>Cultures annuelles en lisière ou dans les clairières : elles profitent des plantes de la guilde et comptent dans ses associations.</Muted>
+      {beds.length ? (
+        <Card>
+          {beds.map((b) => {
+            const p = PLANT_BY_ID.get(b.plantId);
+            if (!p) return null;
+            const parts = partnersOf.get(b.plantId) ?? [];
+            const pos = parts.filter((x) => x.positive);
+            const neg = parts.filter((x) => !x.positive);
+            return (
+              <View key={b.id} style={styles.bedRow}>
+                <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                  <PlantThumb plant={p} size={40} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.memberName}>
+                      {p.common}
+                      <ToxicTag plant={p} />
+                    </Text>
+                    <Text style={styles.role}>≈ {fmtKg(bedKg(p.id, b.areaM2))}/an</Text>
+                  </View>
+                </View>
+                {pos.length ? <Text style={styles.role}>↔ {partnerText(pos.map((x) => ({ name: x.common, mechanism: x.mechanism })))}</Text> : <Text style={styles.role}>Pas d’association connue avec la guilde.</Text>}
+                {neg.length ? <Text style={styles.neg}>✕ {neg.map((x) => `${x.common} (${x.mechanism})`).join(' · ')}</Text> : null}
+                <View style={styles.bedCtl}>
+                  <Pressable style={styles.step} onPress={() => (b.areaM2 <= 5 ? removeGuildBed(guild.id, b.id) : updateGuildBed(guild.id, b.id, b.areaM2 - 5))} accessibilityLabel={`Retirer 5 m² de ${p.common}`}>
+                    <Text style={styles.stepText}>−</Text>
+                  </Pressable>
+                  <Text style={{ width: 50, textAlign: 'center', fontWeight: '700' }}>{b.areaM2} m²</Text>
+                  <Pressable style={styles.step} onPress={() => updateGuildBed(guild.id, b.id, b.areaM2 + 5)} accessibilityLabel={`Ajouter 5 m² de ${p.common}`}>
+                    <Text style={styles.stepText}>+</Text>
+                  </Pressable>
+                  <View style={{ flex: 1 }} />
+                  <SmallButton title="Retirer" onPress={() => removeGuildBed(guild.id, b.id)} />
+                </View>
+              </View>
+            );
+          })}
+        </Card>
+      ) : null}
+      <TextInput style={styles.input} placeholder="Ajouter une culture (haricot, courge, pomme de terre…)" value={cropQuery} onChangeText={setCropQuery} />
+      {cropResults.length ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {cropResults.map((p) => (
+            <Chip key={p.id} label={`+ ${p.common}`} onPress={() => { addGuildBed(guild.id, p.id, 10); setCropQuery(''); }} />
+          ))}
+        </View>
+      ) : null}
+      {cropIdeas.length ? (
+        <Card>
+          <Text style={styles.memberName}>Cultures qui profitent de cette guilde</Text>
+          {cropIdeas.map((c) => (
+            <View key={c.plant.id} style={styles.idea}>
+              <PlantThumb plant={c.plant} size={40} />
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={styles.memberName}>{c.plant.common}</Text>
+                <Text style={styles.role}>↔ {partnerText(c.partners.filter((x) => x.positive).map((x) => ({ name: PLANT_BY_ID.get(x.id)?.common ?? x.id, mechanism: x.mechanism })))}</Text>
+                <View style={{ alignSelf: 'flex-start' }}>
+                  <SmallButton title="Ajouter 10 m²" onPress={() => addGuildBed(guild.id, c.plant.id, 10)} />
+                </View>
+              </View>
+            </View>
+          ))}
+        </Card>
+      ) : null}
+
       <H>Meilleurs compléments</H>
       <Muted>Les plantes qui renforceraient le plus cette guilde.</Muted>
       {suggestions.map((s) => (
@@ -262,6 +350,18 @@ function DraggableDot({ label, x, y, color, selected, onTap, onDrop }: { label: 
 
 const round = (v: number) => Math.round(v * 10) / 10;
 
+/** Récolte d'une culture du potager (kg/an). */
+function bedKg(plantId: string, areaM2: number): number {
+  const p = gardenProduction({ plants: [], beds: [{ plantId, areaM2 }] }, PLANT_BY_ID, FOOD_BY_ID, MATURITY_YEAR);
+  return Object.values(p.byGroup).reduce((a, b) => a + b, 0);
+}
+/** « Pommier : fixation d'azote · Bourrache : attire les auxiliaires · et 6 autres » (3 premiers partenaires). */
+function partnerText(list: { name: string; mechanism: string }[], max = 3): string {
+  const head = list.slice(0, max).map((x) => `${x.name} : ${x.mechanism}`).join(' · ');
+  return list.length > max ? `${head} · et ${list.length - max} autre${list.length - max > 1 ? 's' : ''}` : head;
+}
+const fmtKg = (kg: number) => `${kg >= 10 ? Math.round(kg) : Math.round(kg * 10) / 10} kg`;
+
 const styles = StyleSheet.create({
   dot: { position: 'absolute', width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   dotInner: { width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: '#fff' },
@@ -280,5 +380,12 @@ const styles = StyleSheet.create({
   role: { fontSize: 13, color: C.muted },
   removeBtn: { minHeight: 40, borderRadius: 20, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bad },
   removeText: { color: '#fff', fontWeight: '700' },
+  bedRow: { gap: 6, paddingVertical: 10, borderTopWidth: 1, borderTopColor: C.border },
+  bedCtl: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  step: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#fff', borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
+  stepText: { fontSize: 22, fontWeight: '800', color: C.text },
+  neg: { fontSize: 13, color: C.bad },
+  input: { minHeight: 52, borderRadius: 12, borderWidth: 1, borderColor: C.border, backgroundColor: '#fff', paddingHorizontal: 14, fontSize: 16 },
+  idea: { flexDirection: 'row', gap: 10, paddingVertical: 8, borderTopWidth: 1, borderTopColor: C.border },
   dotLabel: { position: 'absolute', top: 38, width: 90, textAlign: 'center', fontSize: 10, fontWeight: '700', color: C.text },
 });

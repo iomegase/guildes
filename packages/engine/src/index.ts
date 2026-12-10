@@ -13,3 +13,4 @@ export * from './catalogue';
 export * from './stations';
 export * from './companions';
 export * from './toxicity';
+export * from './garden';

@@ -36,10 +36,10 @@ export default function Guildes() {
 }
 
 function GuildCard({ guild }: { guild: SavedGuild }) {
-  const { deleteGuild, beds, clearBeds } = useApp();
-  const potager = beds.reduce((a, b) => a + b.areaM2, 0);
+  const { deleteGuild } = useApp();
+  const potager = (guild.beds ?? []).reduce((a, b) => a + b.areaM2, 0);
   const [confirm, setConfirm] = useState(false);
-  const sum = useMemo(() => summarizeGuild(guild.members.map((m) => m.plantId), guild.areaM2), [guild]);
+  const sum = useMemo(() => summarizeGuild(guild.members.map((m) => m.plantId), guild.areaM2, guild.beds), [guild]);
   const members = sum.proposal.members;
   const open = () => router.push({ pathname: '/composer', params: { id: guild.id } });
   return (
@@ -57,7 +57,7 @@ function GuildCard({ guild }: { guild: SavedGuild }) {
           ) : null}
         </View>
         <Text style={styles.stats}>
-          {members.length} plantes sur {sum.strata} strates · {sum.positives} associations positives
+          {guild.members.length} plantes{potager ? ` + ${potager} m² de potager` : ''} · {sum.positives} associations positives
         </Text>
         <Muted>
           {sum.kg ? `≈ ${sum.kg} kg/an de récoltes à 10 ans${sum.estimatedKg ? ` (dont ${sum.estimatedKg} kg estimés)` : ''}` : 'Pas de récolte alimentaire notable'} · environ {Math.round(guild.areaM2)} m²
@@ -65,22 +65,10 @@ function GuildCard({ guild }: { guild: SavedGuild }) {
       </Pressable>
       {confirm ? (
         <View style={{ gap: 8 }}>
-          <Text style={styles.stats}>Supprimer cette guilde ?</Text>
+          <Text style={styles.stats}>Supprimer cette guilde{potager ? ` et son potager (${potager} m²)` : ''} ?</Text>
           <Pressable onPress={() => deleteGuild(guild.id)} style={styles.delete} accessibilityRole="button">
-            <Text style={styles.deleteText}>Supprimer la guilde</Text>
+            <Text style={styles.deleteText}>Supprimer</Text>
           </Pressable>
-          {potager ? (
-            <Pressable
-              onPress={() => {
-                clearBeds();
-                deleteGuild(guild.id);
-              }}
-              style={styles.delete}
-              accessibilityRole="button"
-            >
-              <Text style={styles.deleteText}>Supprimer la guilde et le potager ({potager} m²)</Text>
-            </Pressable>
-          ) : null}
           <SmallButton title="Annuler" onPress={() => setConfirm(false)} />
         </View>
       ) : (

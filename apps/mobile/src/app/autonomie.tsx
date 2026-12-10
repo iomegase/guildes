@@ -9,6 +9,7 @@ import {
   FOOD_GROUPS,
   monthLabelFr,
   gapCards,
+  isBedCrop,
   gardenProduction,
   type GardenComposition,
 } from '@guildes/engine';
@@ -16,6 +17,8 @@ import { PlantThumb } from '@/components/PlantPhoto';
 import { BigButton, C, Card, Chip, H, Muted, Screen, SmallButton } from '@/components/ui';
 import { FOOD_BY_ID, PLANT_BY_ID, PLANTS, searchPlants } from '@/lib/data';
 import { siteConditions, useApp } from '@/lib/store';
+import { useGardenComposition } from '@/lib/autonomy';
+import { useAddCrop } from '@/lib/garden';
 
 const LEVELS = [0.3, 0.6, 0.9, 1];
 const YEARS = [1, 3, 5, 8, 12];
@@ -27,14 +30,9 @@ export default function Autonomie() {
   const [peopleText, setPeopleText] = useState(household.people ? String(household.people) : '');
   const [q, setQ] = useState('');
 
-  const comp: GardenComposition = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const g of guilds) for (const m of g.members) counts.set(m.plantId, (counts.get(m.plantId) ?? 0) + 1);
-    return {
-      plants: [...counts].map(([plantId, count]) => ({ plantId, count })),
-      beds: beds.map((b) => ({ plantId: b.plantId, areaM2: b.areaM2 })),
-    };
-  }, [guilds, beds]);
+  const comp = useGardenComposition();
+  const addCrop = useAddCrop();
+  const [added, setAdded] = useState<{ plantId: string; text: string }>();
 
   const report = useMemo(
     () => autonomyReport({ comp, plants: PLANT_BY_ID, food: FOOD_BY_ID, year, people: household.people, level: household.level }),
@@ -49,7 +47,17 @@ export default function Autonomie() {
   // Point de départ d'une guilde nourricière : une plante vivace proposée (fiche vérifiée de préférence).
   const perennials = cards.filter((c) => c.kind === 'GROUP').flatMap((c) => c.options).filter((o) => o.unit === 'PLANT');
   const nourishPivot = (perennials.find((o) => !o.food.estimated) ?? perennials[0])?.plant;
-  const guildKg = useMemo(() => totalKg(gardenProduction({ plants: comp.plants, beds: [] }, PLANT_BY_ID, FOOD_BY_ID, year)), [comp, year]);
+  // Récolte de chaque guilde (plantes + potager de la guilde), à l'année choisie.
+  const guildKg = useMemo(
+    () =>
+      new Map(
+        guilds.map((g) => [
+          g.id,
+          totalKg(gardenProduction({ plants: g.members.map((m) => ({ plantId: m.plantId, count: 1 })), beds: g.beds ?? [] }, PLANT_BY_ID, FOOD_BY_ID, year)),
+        ]),
+      ),
+    [guilds, year],
+  );
   const bedKg = useMemo(
     () => new Map(beds.map((b) => [b.id, totalKg(gardenProduction({ plants: [], beds: [{ plantId: b.plantId, areaM2: b.areaM2 }] }, PLANT_BY_ID, FOOD_BY_ID, year))])),
     [beds, year],
@@ -58,7 +66,7 @@ export default function Autonomie() {
   // Rien de planté : pas de couverture, de calendrier ni de manques à afficher.
   const gardenEmpty = guilds.length === 0 && beds.length === 0;
   const bedCandidates = useMemo(
-    () => (q.length >= 2 ? searchPlants(q, 40).filter((p) => FOOD_BY_ID.get(p.id)?.unit === 'M2').slice(0, 8) : []),
+    () => (q.length >= 2 ? searchPlants(q, 60).filter((p) => isBedCrop(p, FOOD_BY_ID.get(p.id))).slice(0, 8) : []),
     [q],
   );
 
@@ -67,11 +75,11 @@ export default function Autonomie() {
     const n = parseInt(t, 10);
     setHousehold({ people: Number.isFinite(n) && n > 0 ? n : undefined });
   }
-  /** Ajoute 10 m² au potager (à la planche existante si la culture y est déjà). */
+  /** Ajoute une culture au potager de la guilde où elle est le mieux associée, et le dit. */
   function addToPotager(plantId: string, m2 = 10) {
-    const existing = beds.find((b) => b.plantId === plantId);
-    if (existing) updateBed(existing.id, existing.areaM2 + m2);
-    else addBed({ plantId, areaM2: m2 });
+    const g = addCrop(plantId, m2);
+    const p = PLANT_BY_ID.get(plantId);
+    setAdded({ plantId, text: g ? `${p?.common} : ${m2} m² ajoutés au potager de « ${g.name} ».` : `${p?.common} : ${m2} m² ajoutés au potager.` });
   }
 
   const cov = report.coverage;
@@ -106,21 +114,30 @@ export default function Autonomie() {
       <H>Votre jardin</H>
       <Muted>Tout ce qui est compté dans le calcul.</Muted>
       <Card>
-        <Pressable style={styles.sumRow} onPress={() => router.push('/mes-guildes')} accessibilityRole="link">
-          <View style={{ flex: 1 }}>
-            <Text style={styles.name}>Guildes ({guilds.length})</Text>
-            <Text style={styles.sub}>{guilds.length ? 'Chaque plante compte pour un pied.' : 'Aucune guilde enregistrée pour l’instant.'}</Text>
+        {guilds.length ? null : <Muted>Aucune guilde pour l’instant.</Muted>}
+        {guilds.map((g) => {
+          const m2 = (g.beds ?? []).reduce((a, b) => a + b.areaM2, 0);
+          return (
+            <Pressable key={g.id} style={styles.sumRow} onPress={() => router.push({ pathname: '/composer', params: { id: g.id } })} accessibilityRole="link">
+              <View style={{ flex: 1 }}>
+                <Text style={styles.name}>{g.name}</Text>
+                <Text style={styles.sub}>
+                  {g.members.length} plantes{m2 ? ` + ${m2} m² de potager (${(g.beds ?? []).map((b) => PLANT_BY_ID.get(b.plantId)?.common).join(', ')})` : ''}
+                </Text>
+              </View>
+              <Text style={styles.kg}>≈ {fmtKg(guildKg.get(g.id) ?? 0)}</Text>
+              <Text style={styles.chev}>›</Text>
+            </Pressable>
+          );
+        })}
+        {beds.length ? (
+          <View style={styles.sumRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.name}>Potager hors guilde ({potagerM2} m²)</Text>
+              <Text style={styles.sub}>Rejoindra la guilde la mieux associée dès que vous en composerez une.</Text>
+            </View>
           </View>
-          <Text style={styles.kg}>≈ {fmtKg(guildKg)}</Text>
-          <Text style={styles.chev}>›</Text>
-        </Pressable>
-        <View style={styles.sumRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.name}>Potager ({potagerM2} m²)</Text>
-            <Text style={styles.sub}>{beds.length ? 'Cultures annuelles au m², en planches permanentes sur sol vivant.' : 'Aucune culture : ajoutez-en ci-dessous.'}</Text>
-          </View>
-          <Text style={styles.kg}>≈ {fmtKg(totalKg(prod) - guildKg)}</Text>
-        </View>
+        ) : null}
         {beds.map((b) => {
           const p = PLANT_BY_ID.get(b.plantId);
           return (
@@ -158,7 +175,14 @@ export default function Autonomie() {
             </Pressable>
           )
         ) : null}
-        <TextInput style={styles.input} placeholder="Ajouter une culture (lentille, courge, carotte…)" value={q} onChangeText={setQ} />
+        <TextInput
+          style={styles.input}
+          placeholder={guilds.length ? 'Ajouter une culture au potager d’une guilde' : 'Ajouter une culture (lentille, courge, carotte…)'}
+          value={q}
+          onChangeText={setQ}
+        />
+        {guilds.length ? <Muted>Elle rejoint la guilde où elle a le plus d’associations positives.</Muted> : null}
+        {added ? <Text style={styles.added}>✓ {added.text}</Text> : null}
         {bedCandidates.length ? (
           <View style={styles.row}>
             {bedCandidates.map((p) => (
@@ -262,7 +286,14 @@ export default function Autonomie() {
                     </View>
                     <View style={{ alignSelf: 'flex-start' }}>
                       {o.unit === 'M2' ? (
-                        <SmallButton title="Ajouter au potager" onPress={() => addToPotager(o.plant.id, o.qty)} />
+                        guilds.length ? (
+                          <View style={{ gap: 4 }}>
+                            <SmallButton title="Ajouter au potager" onPress={() => addToPotager(o.plant.id, o.qty)} />
+                            {added?.plantId === o.plant.id ? <Text style={styles.added}>✓ {added.text}</Text> : null}
+                          </View>
+                        ) : (
+                          <SmallButton title="Construire une guilde" onPress={() => router.push({ pathname: '/pivot', params: { id: o.plant.id, profil: 'nourriciere' } })} />
+                        )
                       ) : (
                         <SmallButton title="Construire une guilde" onPress={() => router.push({ pathname: '/pivot', params: { id: o.plant.id, profil: 'nourriciere' } })} />
                       )}
@@ -348,6 +379,7 @@ const styles = StyleSheet.create({
   name: { fontSize: 16, fontWeight: '700', color: C.text },
   removeBed: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.border, backgroundColor: '#fff' },
   removeBedText: { fontSize: 16, fontWeight: '800', color: C.bad },
+  added: { color: C.ok, fontWeight: '700' },
   clearLink: { color: C.bad, fontWeight: '700', textDecorationLine: 'underline', fontSize: 14 },
   clearBtn: { minHeight: 40, borderRadius: 20, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bad },
   clearText: { color: '#fff', fontWeight: '700' },
