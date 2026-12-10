@@ -12,6 +12,7 @@ packages/data/imports/*
 !packages/data/imports/permapeople.json
 !packages/data/imports/permapeople-photos.json
 !packages/data/imports/permapeople-food.json
+!packages/data/imports/pharmacopeia.json
 .DS_Store
 .env
 .env.*

@@ -21,6 +21,8 @@ export const ROUTE_SECTION: Record<string, SectionInfo> = {
   'mes-guildes': { color: 'indigo', hero: { title: 'Mes', light: 'guildes', lead: 'Vos compositions, enregistrées sur cet appareil.' } },
   autonomie: { color: 'plum', hero: { title: 'Autonomie', light: 'alimentaire', lead: 'Ce que vos guildes et votre potager peuvent nourrir, et ce qui manque encore.' } },
   conseils: { color: 'slate', hero: { title: 'Conseils', light: 'et calendrier', lead: 'Amendements, travaux et récoltes, mois par mois.' } },
+  soins: { color: 'teal', hero: { title: 'Jardin', light: 'de soins', lead: 'Choisissez vos besoins, puis une plante de départ : l’app compose une guilde de plantes médicinales qui y répondent.' } },
+  pharmacopee: { color: 'wine', hero: { title: 'Pharmacopée', light: 'végétale', lead: 'Toutes les plantes médicinales de la base : usages par tradition, besoins du corps, médecine chinoise, précautions.' } },
   fournisseurs: { color: 'taupe', hero: { title: 'Pépinières', light: 'et semenciers', lead: 'Où acheter plants et semences, au plus près de chez vous.' } },
 };
 

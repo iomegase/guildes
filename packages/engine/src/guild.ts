@@ -1,6 +1,7 @@
 import { availabilityMonths, FOOD_GROUPS, plantAreaM2, type FoodData, type FoodGroup } from './autonomy';
 import { evaluatePlant } from './filter';
 import { toxicityInfo } from './toxicity';
+import { careScore, careSystems, type BodySystem, type CareData } from './care';
 import { completeness } from './quality';
 import { RelationIndex } from './relations';
 import {
@@ -13,7 +14,7 @@ import {
   Stratum,
 } from './types';
 
-export type GuildProfile = 'MAX_ASSOCIATIONS' | 'FRUITIER' | 'MEDICINAL' | 'POTAGER' | 'BALANCED' | 'NOURRICIERE';
+export type GuildProfile = 'MAX_ASSOCIATIONS' | 'FRUITIER' | 'MEDICINAL' | 'POTAGER' | 'BALANCED' | 'NOURRICIERE' | 'SOIN';
 
 export const PROFILE_LABEL_FR: Record<GuildProfile, string> = {
   MAX_ASSOCIATIONS: 'Maximum d’associations',
@@ -22,6 +23,7 @@ export const PROFILE_LABEL_FR: Record<GuildProfile, string> = {
   POTAGER: 'Potagère',
   BALANCED: 'Équilibrée',
   NOURRICIERE: 'Nourricière',
+  SOIN: 'Jardin de soins',
 };
 
 const KEY_FUNCTIONS: PlantFunction[] = [
@@ -77,6 +79,10 @@ export interface GuildRequest {
   food?: Map<string, FoodData>;
   /** Poids de chaque groupe d'aliments (ex. 1 - couverture actuelle) : les manques comptent davantage. Défaut : 1. */
   foodWeights?: Partial<Record<FoodGroup, number>>;
+  /** Pharmacopées (profil « Jardin de soins ») : sans elles, ce profil se comporte comme « Médicinale ». */
+  care?: Map<string, CareData>;
+  /** Besoins de soin visés ; vide = tous les systèmes du corps. */
+  careNeeds?: BodySystem[];
 }
 
 export interface Association {
@@ -98,7 +104,7 @@ export interface GuildProposal {
   label: string;
   members: GuildMember[];
   score: number;
-  breakdown: { associations: number; strata: number; functions: number; roots: number; categories: number; site: number; food: number; penalties: number };
+  breakdown: { associations: number; strata: number; functions: number; roots: number; categories: number; site: number; food: number; care: number; penalties: number };
   associations: Association[];
   missingFunctions: PlantFunction[];
   areaM2: number;
@@ -121,6 +127,9 @@ interface Ctx {
   /** Profil « Nourricière » : rendements et poids par groupe. */
   food?: Map<string, FoodData>;
   foodWeights?: Record<FoodGroup, number>;
+  /** Profil « Jardin de soins ». */
+  care?: Map<string, CareData>;
+  careNeeds?: BodySystem[];
 }
 
 /** Production annuelle à maturité d'un pied (kg comestibles) ; planches : rendement au m² × emprise. */
@@ -158,6 +167,7 @@ function profileContext(profile: GuildProfile, base: Category[] = []): { prefs: 
       prefs.set('FRUITIER', 3);
       break;
     case 'MEDICINAL':
+    case 'SOIN':
       prefs.set('PPAM', 3);
       break;
     case 'POTAGER':
@@ -218,6 +228,17 @@ function scoreSet(ids: string[], ctx: Ctx) {
     }
     food += 0.4 * months.size;
   }
+  // Jardin de soins : intérêt médicinal de chaque plante, et besoins couverts par la guilde.
+  let care = 0;
+  if (ctx.care) {
+    const covered = new Set<BodySystem>();
+    for (const p of plants) {
+      const c = ctx.care.get(p.id);
+      care += careScore(c, ctx.careNeeds);
+      if (c) for (const sys of careSystems(c).keys()) if (!ctx.careNeeds?.length || ctx.careNeeds.includes(sys)) covered.add(sys);
+    }
+    care += 2 * covered.size;
+  }
   let categories = 0;
   let site = 0;
   let penalties = 0;
@@ -233,8 +254,8 @@ function scoreSet(ids: string[], ctx: Ctx) {
     if (p.invasive) penalties += 1;
   }
   return {
-    total: associations + strata + functions + roots + categories + site + food - penalties,
-    breakdown: { associations, strata, functions, roots, categories, site, food, penalties },
+    total: associations + strata + functions + roots + categories + site + food + care - penalties,
+    breakdown: { associations, strata, functions, roots, categories, site, food, care, penalties },
     fnSet,
   };
 }
@@ -296,7 +317,8 @@ function buildCtx(req: GuildRequest, profile: GuildProfile): { ctx: Ctx; pool: P
   const { prefs, assocWeight } = profileContext(profile, req.categories);
   const nourish = profile === 'NOURRICIERE' && !!req.food;
   const foodWeights = nourish ? (Object.fromEntries(FOOD_GROUPS.map((g) => [g, req.foodWeights?.[g] ?? 1])) as Record<FoodGroup, number>) : undefined;
-  const ctx: Ctx = { byId, idx: req.index, siteScore, prefs, assocWeight, area, food: nourish ? req.food : undefined, foodWeights };
+  const soin = profile === 'SOIN' && !!req.care;
+  const ctx: Ctx = { byId, idx: req.index, siteScore, prefs, assocWeight, area, food: nourish ? req.food : undefined, foodWeights, care: soin ? req.care : undefined, careNeeds: soin ? req.careNeeds : undefined };
   return { ctx, pool: preselect(pool, seed, ctx), seed };
 }
 
@@ -317,6 +339,7 @@ function preselect(pool: Plant[], seed: string[], ctx: Ctx): Plant[] {
     for (const id of seed) s += ctx.idx.value(id, p.id) * ctx.assocWeight;
     if (p.estimated?.length) s -= 1; // fiche importée avec des valeurs estimées : à score égal, la fiche vérifiée passe devant
     s += foodValue(p, ctx);
+    if (ctx.care) s += careScore(ctx.care.get(p.id), ctx.careNeeds);
     return s;
   };
   const byStratum = new Map<Stratum, { p: Plant; s: number }[]>();

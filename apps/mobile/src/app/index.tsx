@@ -4,6 +4,8 @@ import {
   CalendarDays,
   ChartPie,
   CloudRain,
+  FlaskConical,
+  HeartPulse,
   MapPin,
   Mountain,
   Snowflake,
@@ -19,6 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatUsdaZone } from '@guildes/engine';
 import { F, HOME, SHADOW } from '@/components/theme';
 import { DATA_VERSION, PLANTS, SUPPLIERS } from '@/lib/data';
+import { CARE } from '@/lib/care';
 import { useApp } from '@/lib/store';
 
 const nf = (n: number) => n.toLocaleString('fr-FR');
@@ -34,10 +37,12 @@ export default function Home() {
     { title: 'Catalogue', text: 'Fiches, photos, filtres', Icon: BookOpen, color: HOME.tabs.rust, figure: compact(PLANTS.length), href: '/catalogue', label: `${PLANTS.length} plantes` },
     { title: 'Mes guildes', text: 'Reprendre une composition', Icon: Trees, color: HOME.tabs.indigo, figure: String(guilds.length), href: '/mes-guildes', label: `${guilds.length} enregistrées` },
     { title: 'Autonomie', text: 'Ce que vos guildes nourrissent', Icon: ChartPie, color: HOME.tabs.plum, figure: '%', href: '/autonomie' },
+    { title: 'Jardin de soins', text: 'Une guilde pour vos besoins de santé', Icon: HeartPulse, color: HOME.tabs.teal, figure: '+', href: '/soins' },
+    { title: 'Pharmacopée', text: 'Toutes les plantes médicinales', Icon: FlaskConical, color: HOME.tabs.wine, figure: compact(CARE.size), href: '/pharmacopee', label: `${CARE.size} plantes médicinales` },
     { title: 'Conseils', text: 'Travaux et récoltes du mois', Icon: CalendarDays, color: HOME.tabs.slate, figure: month(), href: '/conseils', label: `mois de ${month()}` },
     { title: 'Pépinières', text: 'Où acheter plants et semences', Icon: Store, color: HOME.tabs.taupe, figure: String(SUPPLIERS.length), href: '/fournisseurs', label: `${SUPPLIERS.length} adresses` },
   ];
-  const rows = [cards.slice(0, 2), cards.slice(2, 4), cards.slice(4, 6)];
+  const rows = [cards.slice(0, 2), cards.slice(2, 4), cards.slice(4, 6), cards.slice(6, 8)];
 
   const station = site?.climateStations?.[0];
   const cta = !site

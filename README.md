@@ -34,6 +34,17 @@ npx expo run:android        # ou run:ios — build de développement
 **Expo Go ne suffit pas** : MapLibre est un module natif. Il faut un build de développement
 (`npx expo run:android|ios` en local, ou `npx eas-cli@latest build --profile development`).
 
+## Nouveau en v0.20 — pharmacopées et jardins de soins
+
+- **Fiche plante : « Pharmacopées »** pour 2 214 plantes. Elle donne les usages traditionnels tradition par tradition (Chine, Inde, Europe et Méditerranée, Moyen-Orient, Amériques, Afrique, Asie-Pacifique), avec les besoins du corps concernés et les propriétés. Pour 608 plantes, elle ajoute la médecine chinoise (nom, nature, saveurs, méridiens). Elle signale aussi les précautions et les risques, et mentionne une éventuelle monographie européenne (EMA).
+- **Profil de guilde « Jardin de soins »** : on choisit ses besoins (sommeil, respiration, digestion, peau…). La guilde favorise les plantes qui y répondent et écarte les plus risquées, puis indique les besoins couverts. On y accède depuis une fiche (« Jardin de soins autour ») ou « Partir d'une plante ».
+- **Catalogue** : filtres « Plantes qui soignent », tradition médicinale, sans risque élevé.
+- **Accueil : deux nouvelles cartes.**
+  - « Jardin de soins » : on choisit ses besoins, puis une plante de départ parmi les arbres et arbustes médicinaux adaptés au terrain.
+  - « Pharmacopée » : l'inventaire de toutes les plantes médicinales, avec pour chacune ses besoins, ses traditions, sa médecine chinoise, son éventuelle monographie européenne et ses précautions. On peut chercher par nom français, latin ou pinyin, et filtrer.
+- Les matières chinoises que TCM-MKG ne nomme que par leur nom pharmaceutique (« Fructus Lycii ») sont rattachées à leurs espèces officielles, d'après une table limitée aux cas certains.
+- Sources : Dr. Duke's Phytochemical and Ethnobotanical Databases (USDA-ARS, CC0), TCM-MKG (CC BY-NC 4.0, usage non commercial) et monographies EMA/HMPC. Il s'agit d'usages traditionnels documentés : de l'information, jamais une prescription. Mise à jour : `npx tsx scripts/importers/pharmacopeia.ts` puis `npm run build:data`.
+
 ## Nouveau en v0.19 — plus de fonctions, plantes médicinales, cartes par strate
 
 - **Import Permapeople complété** : usages « Pest control », « Dynamic accumulator », « Wind breaker », « Biomass », « Essential Oil / Fragrance » → répulsif (24 → 298 plantes), accumulateur (20 → 227), brise-vent (440 → 569), biomasse / paillage (11 → 93), aromatique (33 → 1 012).

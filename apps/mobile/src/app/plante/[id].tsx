@@ -3,6 +3,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/components/AppText';
 import { ToxicityNote } from '@/components/Toxicity';
+import { CareSection } from '@/components/CareSection';
+import { CARE } from '@/lib/care';
 import { completeness, evaluatePlant, monthNameFr, plantingWindow, rankCompanions, STRATUM_LABEL_FR, type Plant } from '@guildes/engine';
 import { BigButton, C, Card, H, Muted, Pill, Screen } from '@/components/ui';
 import { PlantHero, PlantThumb } from '@/components/PlantPhoto';
@@ -96,6 +98,7 @@ export default function PlantSheet() {
           ))}
         </Card>
       ) : null}
+      {CARE.get(p.id) ? <CareSection care={CARE.get(p.id)!} /> : null}
 
       {ranked.known.length ? (
         <>
@@ -151,6 +154,9 @@ export default function PlantSheet() {
       </View>
       <BigButton title="Où acheter" variant="secondary" onPress={() => router.push({ pathname: '/fournisseurs', params: { plant: p.id } })} />
       <BigButton title="Construire une guilde autour" onPress={() => router.push({ pathname: '/pivot', params: { id: p.id } })} />
+      {CARE.get(p.id)?.uses.length ? (
+        <BigButton title="Jardin de soins autour" variant="secondary" onPress={() => router.push({ pathname: '/pivot', params: { id: p.id, profil: 'soin' } })} />
+      ) : null}
       <Muted>Source : {sourceLabel(p.source)}</Muted>
       {p.estimated?.length ? <Muted>Les valeurs « estimées » manquent dans la source : une valeur courante au jardin les remplace en attendant mieux.</Muted> : null}
     </Screen>

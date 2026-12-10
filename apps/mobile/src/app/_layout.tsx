@@ -43,6 +43,8 @@ export default function Layout() {
         <Stack.Screen name="conseils" options={{ title: 'Conseils' }} />
         <Stack.Screen name="autonomie" options={{ title: 'Autonomie alimentaire' }} />
         <Stack.Screen name="catalogue" options={{ title: 'Catalogue des plantes' }} />
+        <Stack.Screen name="soins" options={{ title: 'Jardin de soins' }} />
+        <Stack.Screen name="pharmacopee" options={{ title: 'Pharmacopée' }} />
         <Stack.Screen name="plante/[id]" options={{ title: 'Fiche plante' }} />
       </Stack>
     </GestureHandlerRootView>

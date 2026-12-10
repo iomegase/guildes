@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { DEFAULT_FILTERS, type Category, type FilterOptions, type GuildProfile, type SiteConditions } from '@guildes/engine';
+import { DEFAULT_FILTERS, type BodySystem, type Category, type FilterOptions, type GuildProfile, type SiteConditions } from '@guildes/engine';
 import type { SiteProfile } from './env';
 
 export interface Soil {
@@ -52,6 +52,9 @@ interface State {
   beds: Bed[];
   household: Household;
   setHousehold: (h: Partial<Household>) => void;
+  /** Besoins de soin visés par le « Jardin de soins » (vide : tous). */
+  careNeeds: BodySystem[];
+  toggleCareNeed: (n: BodySystem) => void;
   addBed: (b: Omit<Bed, 'id'>) => void;
   updateBed: (id: string, areaM2: number) => void;
   removeBed: (id: string) => void;
@@ -86,6 +89,8 @@ export const useApp = create<State>()(
       setPostal: (postalCode, postalCoords) => set({ postalCode, postalCoords }),
       household: { level: 0.6 },
       setHousehold: (h) => set((st) => ({ household: { ...st.household, ...h } })),
+      careNeeds: [],
+      toggleCareNeed: (n) => set((st) => ({ careNeeds: st.careNeeds.includes(n) ? st.careNeeds.filter((x) => x !== n) : [...st.careNeeds, n] })),
       addBed: (b) => set((st) => ({ beds: [...st.beds, { ...b, id: newId() }] })),
       updateBed: (id, areaM2) => set((st) => ({ beds: st.beds.map((b) => (b.id === id ? { ...b, areaM2 } : b)) })),
       removeBed: (id) => set((st) => ({ beds: st.beds.filter((b) => b.id !== id) })),

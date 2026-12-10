@@ -8,7 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { DATA_VERSION, FOOD, PAIRS, PLANTS as CURATED, RULES, SUPPLIERS } from '../src';
 import { estimateFood } from '../src/food-estimate';
 import { MEDICINAL_EMA } from '../src/medicinal';
-import { toxicityInfo } from '@guildes/engine';
+import { toxicityInfo, type CareData } from '@guildes/engine';
 import { binomial, DEFAULT_PROVENANCE, isPlantOverlay, mergePlants, type PlantOverlay } from '../src/merge';
 
 const root = resolve(__dirname, '../../..');
@@ -111,6 +111,40 @@ const bundle = { version: DATA_VERSION, generatedAt: new Date().toISOString(), p
 const bundlePath = resolve(root, 'apps/mobile/assets/data/plants-bundle.json');
 mkdirSync(dirname(bundlePath), { recursive: true });
 writeFileSync(bundlePath, JSON.stringify(bundle));
+
+// Pharmacopées (scripts/importers/pharmacopeia.ts) : fichier séparé, chargé à la demande par l'app.
+const pharmaPath = resolve(importsDir, 'pharmacopeia.json');
+if (existsSync(pharmaPath)) {
+  const { sources, items } = JSON.parse(readFileSync(pharmaPath, 'utf8')) as {
+    sources: { duke: string; tcm: string };
+    items: Record<string, { uses: CareData['uses']; risks: { level: 'R2' | 'R3'; reason: string }[]; tcm?: CareData['tcm'] }>;
+  };
+  const ema = new Set(MEDICINAL_EMA.map((x) => x.toLowerCase()));
+  const care: Record<string, CareData> = {};
+  for (const p of PLANTS) {
+    const key = binomial(p.latin);
+    const it = items[key];
+    const isEma = ema.has(key);
+    if (!it && !isEma) continue;
+    const reasons: string[] = [];
+    let risk: CareData['risk'] = 'R0';
+    const raise = (r: 'R2' | 'R3', why: string) => {
+      if (r === 'R3' || risk === 'R0') risk = r;
+      if (!reasons.includes(why)) reasons.push(why);
+    };
+    const tox = toxicityInfo(p);
+    if (tox) raise(tox.level === 'danger' ? 'R3' : 'R2', tox.level === 'danger' ? `plante toxique${tox.text ? ` (${tox.text})` : ''}` : tox.text);
+    for (const r of it?.risks ?? []) raise(r.level, r.reason);
+    const src: string[] = [];
+    if (it?.uses.length) src.push(sources.duke);
+    if (it?.tcm) src.push(sources.tcm);
+    if (isEma) src.push('Monographies de plantes médicinales de l’Union européenne (EMA/HMPC)');
+    care[p.id] = { plantId: p.id, uses: it?.uses ?? [], ...(it?.tcm ? { tcm: it.tcm } : {}), ...(isEma ? { ema: true } : {}), evidence: 'E1', risk, riskReasons: reasons, sources: src };
+  }
+  writeFileSync(resolve(root, 'apps/mobile/assets/data/pharmacopeia.json'), JSON.stringify({ version: DATA_VERSION, care }));
+  const n = Object.values(care);
+  console.log(`Pharmacopées : ${n.length} plantes (${n.filter((c) => c.tcm).length} en médecine chinoise, ${n.filter((c) => c.risk === 'R3').length} à risque élevé)`);
+}
 
 const q = (v: unknown): string => {
   if (v === undefined || v === null) return 'NULL';

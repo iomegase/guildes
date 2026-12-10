@@ -70,10 +70,16 @@ export function SmallButton({ title, onPress }: { title: string; onPress: () => 
   );
 }
 
-export function Chip({ label, active, onPress }: { label: string; active?: boolean; onPress?: () => void }) {
+/** onCard : posé sur une carte grise, le bouton passe en blanc pour rester visible. */
+export function Chip({ label, active, onPress, onCard }: { label: string; active?: boolean; onPress?: () => void; onCard?: boolean }) {
   const { bg, text } = useSection();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: !!active }} style={[s.chip, active && { backgroundColor: bg }]}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!active }}
+      style={[s.chip, onCard && { backgroundColor: '#FFFFFF' }, active && { backgroundColor: bg }]}
+    >
       <Text style={[s.chipText, active && { color: text }]}>{label}</Text>
     </Pressable>
   );

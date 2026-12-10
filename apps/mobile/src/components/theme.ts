@@ -31,6 +31,8 @@ export const SECTION = {
   plum: { bg: '#6E3F82', text: '#FFFFFF' },
   slate: { bg: '#456A8A', text: '#FFFFFF' },
   taupe: { bg: '#6A6052', text: '#FFFFFF' },
+  teal: { bg: '#2C6E63', text: '#FFFFFF' },
+  wine: { bg: '#8A3A4F', text: '#FFFFFF' },
 } as const;
 export type SectionKey = keyof typeof SECTION;
 
@@ -55,6 +57,8 @@ export const HOME = {
     plum: SECTION.plum.bg,
     slate: SECTION.slate.bg,
     taupe: SECTION.taupe.bg,
+    teal: SECTION.teal.bg,
+    wine: SECTION.wine.bg,
   },
 };
 

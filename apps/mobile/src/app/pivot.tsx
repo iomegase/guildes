@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Text } from '@/components/AppText';
 import { router, useLocalSearchParams } from 'expo-router';
-import { autonomyReport, FOOD_GROUP_LABEL_FR, FOOD_GROUPS, gardenProduction, proposeGuilds, STRATUM_LABEL_FR, type GuildProfile, type GuildProposal } from '@guildes/engine';
+import { autonomyReport, BODY_SYSTEM_LABEL_FR, BODY_SYSTEMS, careSystems, FOOD_GROUP_LABEL_FR, FOOD_GROUPS, gardenProduction, proposeGuilds, STRATUM_LABEL_FR, type BodySystem, type GuildProfile, type GuildProposal } from '@guildes/engine';
 import { ToxicTag } from '@/components/Toxicity';
 import { StratumCard, StratumLabel } from '@/components/StratumCard';
 import { MATURITY_YEAR, useFoodWeights, useGardenComposition } from '@/lib/autonomy';
@@ -11,14 +11,21 @@ import { BigButton, C, Card, Chip, H, Muted, PlantLine, Screen } from '@/compone
 import { PlantThumb, prefetchPhotos } from '@/components/PlantPhoto';
 import { FOOD_BY_ID, PLANT_BY_ID, PLANTS, RELATIONS, searchPlants } from '@/lib/data';
 import { newId, siteConditions, useApp } from '@/lib/store';
+import { CARE, careCovered } from '@/lib/care';
 
 
 export default function Pivot() {
   const params = useLocalSearchParams<{ id?: string; profil?: string }>();
   // Depuis l'écran Autonomie : la guilde nourricière en premier.
-  const profiles: GuildProfile[] = params.profil === 'nourriciere' ? ['NOURRICIERE', 'MAX_ASSOCIATIONS', 'FRUITIER'] : ['MAX_ASSOCIATIONS', 'NOURRICIERE', 'FRUITIER', 'MEDICINAL'];
+  // Depuis « Jardin de soins » : la guilde de soins en premier.
+  const profiles: GuildProfile[] =
+    params.profil === 'nourriciere'
+      ? ['NOURRICIERE', 'MAX_ASSOCIATIONS', 'FRUITIER']
+      : params.profil === 'soin'
+        ? ['SOIN', 'MAX_ASSOCIATIONS', 'NOURRICIERE']
+        : ['MAX_ASSOCIATIONS', 'NOURRICIERE', 'FRUITIER', 'SOIN'];
   const foodWeights = useFoodWeights();
-  const { site, soil, filters, categories, saveGuild, household } = useApp();
+  const { site, soil, filters, categories, saveGuild, household, careNeeds, toggleCareNeed } = useApp();
   const garden = useGardenComposition();
   // Couverture actuelle du foyer (guildes enregistrées + planches) : base de « ce que la guilde ajouterait ».
   const baseline = useMemo(
@@ -63,12 +70,12 @@ export default function Pivot() {
     // Laisse le temps à l'indicateur de s'afficher (calcul ~0,5 s sur la base complète).
     const t = setTimeout(() => {
       setProposals(
-        proposeGuilds({ plants: PLANTS, index: RELATIONS, pivotId, site: siteConditions(site, soil), filters, categories, food: FOOD_BY_ID, foodWeights }, profiles),
+        proposeGuilds({ plants: PLANTS, index: RELATIONS, pivotId, site: siteConditions(site, soil), filters, categories, food: FOOD_BY_ID, foodWeights, care: CARE, careNeeds }, profiles),
       );
       setBusy(false);
     }, 30);
     return () => clearTimeout(t);
-  }, [pivotId, site, soil, filters, categories, foodWeights, params.profil]);
+  }, [pivotId, site, soil, filters, categories, foodWeights, careNeeds, params.profil]);
 
   function compose(g: GuildProposal) {
     prefetchPhotos(g.members.map((m) => m.plant));
@@ -117,8 +124,11 @@ export default function Pivot() {
             {g.profile === 'NOURRICIERE' ? (
               <Muted>{foodWeights ? 'Choisie pour combler les manques de votre objectif d’autonomie, avec des récoltes étalées sur l’année.' : 'Choisie pour la production et des récoltes étalées sur l’année. Indiquez le nombre de personnes dans Autonomie pour cibler vos manques.'}</Muted>
             ) : null}
+            {g.profile === 'SOIN' ? <CareNeeds g={g} needs={careNeeds} toggle={toggleCareNeed} /> : null}
             {g.members.map((m) => {
               const pos = m.partners.filter((p) => p.positive);
+              const care = g.profile === 'SOIN' ? CARE.get(m.plant.id) : undefined;
+              const careFor = care ? [...careSystems(care).keys()].filter((x) => !careNeeds.length || careNeeds.includes(x)) : [];
               return (
                 <StratumCard key={m.plant.id} stratum={m.plant.strata[0]}>
                   <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
@@ -129,6 +139,7 @@ export default function Pivot() {
                         <ToxicTag plant={m.plant} />
                       </Text>
                       <StratumLabel stratum={m.plant.strata[0]} />
+                      {careFor.length ? <Text style={styles.care}>Soin : {careFor.map((x) => BODY_SYSTEM_LABEL_FR[x].toLowerCase()).join(', ')}</Text> : null}
                     </View>
                   </View>
                   {pos.length ? (
@@ -180,6 +191,31 @@ export default function Pivot() {
   );
 }
 
+/** Jardin de soins : besoins visés (à cocher) et besoins couverts par la guilde. */
+function CareNeeds({ g, needs, toggle }: { g: GuildProposal; needs: BodySystem[]; toggle: (n: BodySystem) => void }) {
+  const covered = careCovered(g.members.map((m) => m.plant.id), needs);
+  const missing = needs.filter((n) => !covered.includes(n));
+  return (
+    <View style={{ gap: 6 }}>
+      <Muted>Choisissez vos besoins : la guilde privilégie les plantes médicinales qui y répondent, en évitant les plus risquées.</Muted>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        {BODY_SYSTEMS.map((n) => (
+          <Chip key={n} label={BODY_SYSTEM_LABEL_FR[n]} active={needs.includes(n)} onPress={() => toggle(n)} onCard />
+        ))}
+      </View>
+      <Text style={{ fontWeight: '700' }}>
+        {!needs.length
+          ? `Couvre ${covered.length} besoins sur ${BODY_SYSTEMS.length}. Choisissez les vôtres pour la cibler.`
+          : covered.length
+            ? `Besoins couverts : ${covered.map((x) => BODY_SYSTEM_LABEL_FR[x].toLowerCase()).join(', ')}.`
+            : 'Aucun de vos besoins n’est couvert.'}
+        {missing.length ? ` Non couverts : ${missing.map((x) => BODY_SYSTEM_LABEL_FR[x].toLowerCase()).join(', ')}.` : ''}
+      </Text>
+      <Muted>Usages traditionnels : de l’information, pas une prescription.</Muted>
+    </View>
+  );
+}
+
 /** Récoltes à maturité par groupe, et la part estimée (plantes sans fiche alimentaire vérifiée). */
 function yieldText(g: GuildProposal): string {
   const p = gardenProduction({ plants: g.members.map((m) => ({ plantId: m.plant.id, count: 1 })), beds: [] }, PLANT_BY_ID, FOOD_BY_ID, MATURITY_YEAR);
@@ -217,6 +253,7 @@ const styles = StyleSheet.create({
   partnerName: { fontWeight: '700', textDecorationLine: 'underline' },
   partnerList: { gap: 4, marginTop: 4 },
   partner: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 },
+  care: { fontSize: 13, color: C.text, marginTop: 2 },
   moreLink: { fontSize: 13, color: C.text, fontWeight: '700', textDecorationLine: 'underline', marginLeft: 34 },
   more: { fontSize: 13, color: C.muted, marginLeft: 34 },
 });

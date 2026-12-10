@@ -3,7 +3,14 @@ import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Text } from '@/components/AppText';
 import { router } from 'expo-router';
 import {
+  BODY_SYSTEM_LABEL_FR,
+  BODY_SYSTEMS,
+  careScore,
+  careSystems,
   countActiveCriteria,
+  TRADITION_LABEL_FR,
+  type BodySystem,
+  type Tradition,
   filterCatalogue,
   STRATA,
   STRATUM_LABEL_FR,
@@ -17,6 +24,16 @@ import { CATEGORY_LABEL, FN_LABEL } from '@/components/FilterPanel';
 import { BigButton, C, Chip, Muted, PageHero, PlantLine, ToggleRow } from '@/components/ui';
 import { ROUTE_SECTION } from '@/components/section';
 import { PLANTS } from '@/lib/data';
+import { CARE } from '@/lib/care';
+
+const TRADITIONS = (Object.keys(TRADITION_LABEL_FR) as Tradition[]).filter((t) => t !== 'AUTRE');
+
+/** Filtres de soin (hors moteur de catalogue) : besoins, tradition, sans risque élevé. */
+interface CareCriteria {
+  needs?: BodySystem[];
+  traditions?: Tradition[];
+  safer?: boolean;
+}
 
 const CATEGORIES: Category[] = ['FRUITIER', 'LEGUME', 'PPAM', 'SERVICE', 'ORNEMENT'];
 const FUNCTIONS = Object.keys(FN_LABEL) as PlantFunction[];
@@ -44,15 +61,47 @@ function alsoIn(strata: Stratum[], wanted: Stratum[] | undefined): string | unde
   return extra.length ? `Aussi : ${extra.map((s) => STRATUM_LABEL_FR[s]).join(', ')}` : undefined;
 }
 
+/** Besoins de soin choisis que la plante couvre. */
+function careSub(id: string, needs: BodySystem[] | undefined): string | undefined {
+  const k = needs?.length ? CARE.get(id) : undefined;
+  if (!k) return undefined;
+  const sys = careSystems(k);
+  const hit = needs!.filter((n) => sys.has(n));
+  return hit.length ? `Soin : ${hit.map((n) => BODY_SYSTEM_LABEL_FR[n].toLowerCase()).join(', ')}` : undefined;
+}
+
 export default function Catalogue() {
   const [c, setC] = useState<CatalogueCriteria>({});
+  const [cc, setCc] = useState<CareCriteria>({});
   const [more, setMore] = useState(false);
   const set = (patch: Partial<CatalogueCriteria>) => setC((prev) => ({ ...prev, ...patch }));
+  const setCare = (patch: Partial<CareCriteria>) => setCc((prev) => ({ ...prev, ...patch }));
 
-  const list = useMemo(() => filterCatalogue(PLANTS, c), [c]);
-  const active = countActiveCriteria(c);
+  const list = useMemo(() => {
+    const base = filterCatalogue(PLANTS, c);
+    if (!cc.needs?.length && !cc.traditions?.length && !cc.safer) return base;
+    const kept = base.filter((p) => {
+      const k = CARE.get(p.id);
+      if (!k) return false;
+      if (cc.safer && (k.risk === 'R3' || k.risk === 'R4')) return false;
+      const uses = cc.traditions?.length ? k.uses.filter((u) => cc.traditions!.includes(u.tradition)) : k.uses;
+      if (cc.traditions?.length && !uses.length && !(cc.traditions.includes('CHINE') && k.tcm)) return false;
+      if (cc.needs?.length) {
+        const sys = new Set(uses.flatMap((u) => u.systems));
+        if (!cc.needs.some((n) => sys.has(n))) return false;
+      }
+      return true;
+    });
+    // Besoins choisis : les plantes qui en couvrent le plus, avec le plus de traditions concordantes, d'abord.
+    return cc.needs?.length ? kept.sort((a, b) => careScore(CARE.get(b.id), cc.needs) - careScore(CARE.get(a.id), cc.needs)) : kept;
+  }, [c, cc]);
+  const careActive = (cc.needs?.length ?? 0) + (cc.traditions?.length ?? 0) + (cc.safer ? 1 : 0);
+  const active = countActiveCriteria(c) + careActive;
   const canClear = active > 0 || !!c.query?.trim();
-  const clear = () => setC({});
+  const clear = () => {
+    setC({});
+    setCc({});
+  };
 
   const header = (
     <View style={{ gap: 10, marginBottom: 8 }}>
@@ -80,6 +129,13 @@ export default function Catalogue() {
       <View style={styles.chips}>
         {STRATA.map((s) => (
           <Chip key={s} label={STRATUM_LABEL_FR[s]} active={c.strata?.includes(s)} onPress={() => set({ strata: toggle(c.strata, s) })} />
+        ))}
+      </View>
+
+      <Text style={styles.group}>Plantes qui soignent</Text>
+      <View style={styles.chips}>
+        {BODY_SYSTEMS.map((n) => (
+          <Chip key={n} label={BODY_SYSTEM_LABEL_FR[n]} active={cc.needs?.includes(n)} onPress={() => setCare({ needs: toggle(cc.needs, n) })} />
         ))}
       </View>
 
@@ -120,6 +176,14 @@ export default function Catalogue() {
 
           <ToggleRow label="Indigène en France" value={!!c.nativeFR} onChange={(v) => set({ nativeFR: v })} />
           <ToggleRow label="Sans toxicité connue" value={!!c.nonToxic} onChange={(v) => set({ nonToxic: v })} />
+
+          <Text style={styles.group}>Tradition médicinale</Text>
+          <View style={styles.chips}>
+            {TRADITIONS.map((t) => (
+              <Chip key={t} label={TRADITION_LABEL_FR[t]} active={cc.traditions?.includes(t)} onPress={() => setCare({ traditions: toggle(cc.traditions, t) })} />
+            ))}
+          </View>
+          <ToggleRow label="Plantes médicinales sans risque élevé" value={!!cc.safer} onChange={(v) => setCare({ safer: v })} />
         </View>
       ) : null}
 
@@ -149,7 +213,7 @@ export default function Catalogue() {
       renderItem={({ item }) => (
         <PlantLine
           plant={item}
-          sub={alsoIn(item.strata, c.strata)}
+          sub={careSub(item.id, cc.needs) ?? alsoIn(item.strata, c.strata)}
           onPress={() => router.push({ pathname: '/plante/[id]', params: { id: item.id } })}
         />
       )}
