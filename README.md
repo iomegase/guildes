@@ -34,6 +34,13 @@ npx expo run:android        # ou run:ios — build de développement
 **Expo Go ne suffit pas** : MapLibre est un module natif. Il faut un build de développement
 (`npx expo run:android|ios` en local, ou `npx eas-cli@latest build --profile development`).
 
+## Nouveau en v0.19 — plus de fonctions, plantes médicinales, cartes par strate
+
+- **Import Permapeople complété** : usages « Pest control », « Dynamic accumulator », « Wind breaker », « Biomass », « Essential Oil / Fragrance » → répulsif (24 → 298 plantes), accumulateur (20 → 227), brise-vent (440 → 569), biomasse / paillage (11 → 93), aromatique (33 → 1 012).
+- **Plantes médicinales reconnues** (`packages/data/src/medicinal.ts`, espèces avec monographie européenne EMA/HMPC) : 107 → 181 plantes médicinales. L'usage « plante médicinale » de Wikidata a été écarté : trop large (pommier, pois, fléole…).
+- **Cartes par strate** sur le modèle de l'accueil : onglet à la couleur de la strate et son rang (1 canopée … 7 racines), dans les propositions et dans la guilde ; une seule palette pour le plan, les cartes et les vignettes.
+- **Associations dépliables** : « Voir les N autres associations » / « Réduire ».
+
 ## Nouveau en v0.18 — chaque guilde a son potager
 
 - **Potager de la guilde** (écran Composer) : cultures au m² en lisière ou dans les clairières, avec leurs partenaires dans la guilde (↔) et leurs incompatibilités (✕) ; elles comptent dans les associations positives, les fonctions et les récoltes de la guilde.

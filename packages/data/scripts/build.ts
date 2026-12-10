@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, resolve } from 'node:path';
 import { DATA_VERSION, FOOD, PAIRS, PLANTS as CURATED, RULES, SUPPLIERS } from '../src';
 import { estimateFood } from '../src/food-estimate';
+import { MEDICINAL_EMA } from '../src/medicinal';
 import { toxicityInfo } from '@guildes/engine';
 import { binomial, DEFAULT_PROVENANCE, isPlantOverlay, mergePlants, type PlantOverlay } from '../src/merge';
 
@@ -26,6 +27,18 @@ const { plants: PLANTS, provenance, report } = mergePlants(CURATED, overlays);
 for (const p of PLANTS) {
   const est = Object.entries(provenance[p.id] ?? {}).filter(([, s]) => s === DEFAULT_PROVENANCE).map(([k]) => k);
   if (est.length) p.estimated = est;
+}
+// Plantes médicinales reconnues (monographies européennes, src/medicinal.ts) : Permapeople en renseigne très peu.
+{
+  const ema = new Set(MEDICINAL_EMA.map((x) => x.toLowerCase()));
+  let n = 0;
+  for (const p of PLANTS) {
+    if (!ema.has(binomial(p.latin).toLowerCase()) || p.functions.includes('MEDICINAL')) continue;
+    p.functions.push('MEDICINAL');
+    if (!p.categories.includes('PPAM')) p.categories.push('PPAM');
+    n++;
+  }
+  console.log(`Plantes médicinales reconnues (EMA) ajoutées : ${n} · total médicinales : ${PLANTS.filter((p) => p.functions.includes('MEDICINAL')).length}`);
 }
 const licenceOf = new Map<string, string>(overlays.map((o) => [o.source, o.licence]));
 if (overlays.length) {

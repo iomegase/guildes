@@ -143,7 +143,11 @@ export function toRecord(p: PPPlant, frName?: string): ImportedPlant | undefined
   if (edible) functions.add('EDIBLE');
   if (utility.includes('nitrogen fixer')) functions.add('NITROGEN_FIXER');
   if (utility.includes('ground cover')) functions.add('GROUNDCOVER');
-  if (utility.includes('hedgerow') || utility.includes('windbreak')) functions.add('WINDBREAK');
+  if (utility.includes('hedgerow') || utility.includes('windbreak') || utility.includes('wind breaker')) functions.add('WINDBREAK');
+  if (utility.includes('pest control')) functions.add('PEST_REPELLENT');
+  if (utility.includes('dynamic accumulator')) functions.add('DYNAMIC_ACCUMULATOR');
+  if (utility.includes('biomass')) functions.add('MULCH');
+  if (utility.includes('essential oil') || utility.includes('fragrance')) functions.add('AROMATIC');
   if (d.has('Medicinal')) functions.add('MEDICINAL');
   rec.functions = [...functions];
 
@@ -155,7 +159,7 @@ export function toRecord(p: PPPlant, frName?: string): ImportedPlant | undefined
   const vegetable = lifecycle === 'ANNUAL' || lifecycle === 'BIENNIAL';
   if (edible && !woody && vegetable && parts.some((x) => ['leaves', 'root', 'fruit', 'seed', 'shoots', 'stem', 'seedpod', 'flowers'].includes(x))) categories.add('LEGUME');
   if (functions.has('NITROGEN_FIXER') || functions.has('GROUNDCOVER')) categories.add('SERVICE');
-  if (functions.has('MEDICINAL')) categories.add('PPAM');
+  if (functions.has('MEDICINAL') || functions.has('AROMATIC')) categories.add('PPAM');
   rec.categories = [...categories];
 
   const warning = d.get('Warning')?.trim();

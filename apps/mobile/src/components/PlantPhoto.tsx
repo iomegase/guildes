@@ -2,17 +2,9 @@ import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/AppText';
 import { Image } from 'expo-image';
 import type { Plant, Stratum } from '@guildes/engine';
-import { C } from './theme';
+import { C, STRATUM_STYLE } from './theme';
 
-const STRATUM_BG: Record<Stratum, string> = {
-  CANOPY: '#2F5D3A',
-  SUBCANOPY: '#4C8C3F',
-  SHRUB: '#6FA84F',
-  CLIMBER: '#7E57A8',
-  HERBACEOUS: '#C99A2E',
-  GROUNDCOVER: '#8DB85A',
-  RHIZOSPHERE: '#8A6A4F',
-};
+const STRATUM_BG = Object.fromEntries(Object.entries(STRATUM_STYLE).map(([k, v]) => [k, v.bg])) as Record<Stratum, string>;
 
 /** Miniature carrée (liste) — repli sur une pastille colorée par strate si pas de photo. */
 export function PlantThumb({ plant, size = 56 }: { plant: Plant; size?: number }) {

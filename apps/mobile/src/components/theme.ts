@@ -57,3 +57,17 @@ export const HOME = {
     taupe: SECTION.taupe.bg,
   },
 };
+
+/**
+ * Strates : couleur (plan de la guilde, onglet des cartes, vignette sans photo) et encre posée dessus.
+ * Des verts sombres en haut (canopée) aux tons de terre en bas (racines) ; numéro = rang de la strate.
+ */
+export const STRATUM_STYLE = {
+  CANOPY: { n: 1, bg: '#2F5D3A', ink: '#FFFFFF' },
+  SUBCANOPY: { n: 2, bg: '#4C8C3F', ink: '#FFFFFF' },
+  SHRUB: { n: 3, bg: '#7DB25A', ink: '#1B1C18' },
+  CLIMBER: { n: 4, bg: '#7E57A8', ink: '#FFFFFF' },
+  HERBACEOUS: { n: 5, bg: '#D9B530', ink: '#1B1C18' },
+  GROUNDCOVER: { n: 6, bg: '#A9C878', ink: '#1B1C18' },
+  RHIZOSPHERE: { n: 7, bg: '#8A6A4F', ink: '#FFFFFF' },
+} as const;

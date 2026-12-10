@@ -4,6 +4,7 @@ import { Text } from '@/components/AppText';
 import { router, useLocalSearchParams } from 'expo-router';
 import { autonomyReport, FOOD_GROUP_LABEL_FR, FOOD_GROUPS, gardenProduction, proposeGuilds, STRATUM_LABEL_FR, type GuildProfile, type GuildProposal } from '@guildes/engine';
 import { ToxicTag } from '@/components/Toxicity';
+import { StratumCard, StratumLabel } from '@/components/StratumCard';
 import { MATURITY_YEAR, useFoodWeights, useGardenComposition } from '@/lib/autonomy';
 import { FilterPanel, FN_LABEL } from '@/components/FilterPanel';
 import { BigButton, C, Card, Chip, H, Muted, PlantLine, Screen } from '@/components/ui';
@@ -50,6 +51,9 @@ export default function Pivot() {
   const [q, setQ] = useState('');
   const [proposals, setProposals] = useState<GuildProposal[]>();
   const [busy, setBusy] = useState(false);
+  // Plantes dont toutes les associations sont dépliées (clé : profil + plante).
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (k: string) => setOpen((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const pivot = pivotId ? PLANT_BY_ID.get(pivotId) : undefined;
   const results = useMemo(() => (q.length >= 2 ? searchPlants(q, 15) : []), [q]);
 
@@ -116,16 +120,20 @@ export default function Pivot() {
             {g.members.map((m) => {
               const pos = m.partners.filter((p) => p.positive);
               return (
-                <View key={m.plant.id} style={[styles.member, { flexDirection: 'row', gap: 10 }]}>
-                  <PlantThumb plant={m.plant} size={44} />
-                  <View style={{ flex: 1 }}>
-                  <Text style={styles.memberName}>
-                    {m.plant.common}
-                    <ToxicTag plant={m.plant} /> <Text style={styles.stratum}>· {STRATUM_LABEL_FR[m.plant.strata[0]]}</Text>
-                  </Text>
+                <StratumCard key={m.plant.id} stratum={m.plant.strata[0]}>
+                  <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                    <PlantThumb plant={m.plant} size={44} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.memberName}>
+                        {m.plant.common}
+                        <ToxicTag plant={m.plant} />
+                      </Text>
+                      <StratumLabel stratum={m.plant.strata[0]} />
+                    </View>
+                  </View>
                   {pos.length ? (
                     <View style={styles.partnerList}>
-                      {pos.slice(0, 3).map((p) => {
+                      {pos.slice(0, open.has(`${g.profile}:${m.plant.id}`) ? pos.length : 3).map((p) => {
                         const pl = PLANT_BY_ID.get(p.id);
                         return (
                           <Pressable
@@ -142,11 +150,16 @@ export default function Pivot() {
                           </Pressable>
                         );
                       })}
-                      {pos.length > 3 ? <Text style={styles.more}>et {pos.length - 3} autre{pos.length > 4 ? 's' : ''} association{pos.length > 4 ? 's' : ''}</Text> : null}
+                      {pos.length > 3 ? (
+                        <Pressable onPress={() => toggle(`${g.profile}:${m.plant.id}`)} accessibilityRole="button" style={{ minHeight: 32, justifyContent: 'center' }}>
+                          <Text style={styles.moreLink}>
+                            {open.has(`${g.profile}:${m.plant.id}`) ? 'Réduire' : `Voir les ${pos.length - 3} autres associations`}
+                          </Text>
+                        </Pressable>
+                      ) : null}
                     </View>
                   ) : null}
-                  </View>
-                </View>
+                </StratumCard>
               );
             })}
             {g.missingFunctions.length ? <Muted>Fonctions absentes : {g.missingFunctions.map((f) => FN_LABEL[f]).join(', ')}</Muted> : null}
@@ -204,5 +217,6 @@ const styles = StyleSheet.create({
   partnerName: { fontWeight: '700', textDecorationLine: 'underline' },
   partnerList: { gap: 4, marginTop: 4 },
   partner: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 },
+  moreLink: { fontSize: 13, color: C.text, fontWeight: '700', textDecorationLine: 'underline', marginLeft: 34 },
   more: { fontSize: 13, color: C.muted, marginLeft: 34 },
 });

@@ -6,6 +6,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { evaluatePlant, gardenProduction, isBedCrop, STRATUM_LABEL_FR, suggestCrops, suggestNext, type Stratum } from '@guildes/engine';
 import { FN_LABEL } from '@/components/FilterPanel';
 import { PlantThumb } from '@/components/PlantPhoto';
+import { StratumCard, StratumLabel } from '@/components/StratumCard';
+import { STRATUM_STYLE } from '@/components/theme';
 import { BigButton, C, Card, Chip, H, Muted, PlantLine, Screen, SmallButton } from '@/components/ui';
 import { plantRole, summarizeGuild } from '@/lib/guild-summary';
 import { ToxicityNote, ToxicTag } from '@/components/Toxicity';
@@ -14,20 +16,15 @@ import { MATURITY_YEAR } from '@/lib/autonomy';
 import { pushGuild } from '@/lib/supabase';
 import { useApp, type SavedGuild } from '@/lib/store';
 
-const STRATUM_COLOR: Record<Stratum, string> = {
-  CANOPY: '#1E5631',
-  SUBCANOPY: '#4C9A2A',
-  SHRUB: '#76B947',
-  CLIMBER: '#8E44AD',
-  HERBACEOUS: '#E1B12C',
-  GROUNDCOVER: '#A3CB38',
-  RHIZOSPHERE: '#8D6E63',
-};
+const STRATUM_COLOR = Object.fromEntries(Object.entries(STRATUM_STYLE).map(([k, v]) => [k, v.bg])) as Record<Stratum, string>;
 
 export default function Composer() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { guilds, saveGuild, filters, categories, addGuildBed, updateGuildBed, removeGuildBed } = useApp();
   const [cropQuery, setCropQuery] = useState('');
+  // Listes de partenaires dépliées (potager, suggestions).
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (k: string) => setOpen((o) => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const guild = guilds.find((g) => g.id === id);
   const { width } = useWindowDimensions();
   const [selected, setSelected] = useState<string>();
@@ -160,24 +157,27 @@ export default function Composer() {
       </View>
 
       <H>Plantes de la guilde</H>
+      <Muted>Touchez une plante pour la retrouver sur le plan.</Muted>
       {byStratum.map(({ stratum, plants }) => (
-        <View key={stratum} style={{ gap: 2 }}>
+        <View key={stratum} style={{ gap: 10 }}>
           <View style={styles.stratumHead}>
-            <View style={[styles.stratumDot, { backgroundColor: STRATUM_COLOR[stratum] }]} />
+            <View style={[styles.stratumBadge, { backgroundColor: STRATUM_STYLE[stratum].bg }]}>
+              <Text style={[styles.stratumN, { color: STRATUM_STYLE[stratum].ink }]}>{STRATUM_STYLE[stratum].n}</Text>
+            </View>
             <Text style={styles.stratumLabel}>{STRATUM_LABEL_FR[stratum]}</Text>
           </View>
           {plants.map((m) => {
             const on = selected === m.plant.id;
             const pos = m.partners.filter((p) => p.positive);
             return (
-              <View key={m.plant.id} style={[styles.member, on && styles.memberOn]}>
-                <Pressable
-                  onPress={() => setSelected(on ? undefined : m.plant.id)}
-                  style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: on }}
-                  accessibilityLabel={`${m.plant.common}, ${on ? 'sélectionnée' : 'toucher pour la montrer sur le plan'}`}
-                >
+              <StratumCard
+                key={m.plant.id}
+                stratum={stratum}
+                selected={on}
+                onPress={() => setSelected(on ? undefined : m.plant.id)}
+                accessibilityLabel={`${m.plant.common}, ${on ? 'sélectionnée' : 'toucher pour la montrer sur le plan'}`}
+              >
+                <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
                   <PlantThumb plant={m.plant} size={48} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.memberName}>
@@ -185,27 +185,23 @@ export default function Composer() {
                       <ToxicTag plant={m.plant} />
                     </Text>
                     <Text style={styles.role}>{plantRole(m.plant) || m.plant.latin}</Text>
-                    {pos.length ? (
-                      <Text style={styles.role} numberOfLines={on ? undefined : 1}>
-                        ↔ {pos.map((p) => p.common).join(', ')}
-                      </Text>
-                    ) : null}
                   </View>
-                </Pressable>
-                {on ? (
-                  <View style={{ marginTop: 6, marginLeft: 60 }}>
-                    <ToxicityNote plant={m.plant} />
-                  </View>
+                </View>
+                {pos.length ? (
+                  <Text style={styles.role} numberOfLines={on ? undefined : 2}>
+                    ↔ {pos.map((p) => p.common).join(', ')}
+                  </Text>
                 ) : null}
+                {on ? <ToxicityNote plant={m.plant} /> : null}
                 {on ? (
-                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, marginLeft: 60 }}>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
                     <SmallButton title="Voir la fiche" onPress={() => router.push({ pathname: '/plante/[id]', params: { id: m.plant.id } })} />
                     <Pressable onPress={() => remove(m.plant.id)} style={styles.removeBtn} accessibilityRole="button">
                       <Text style={styles.removeText}>Retirer de la guilde</Text>
                     </Pressable>
                   </View>
                 ) : null}
-              </View>
+              </StratumCard>
             );
           })}
         </View>
@@ -244,7 +240,11 @@ export default function Composer() {
                     <Text style={styles.role}>≈ {fmtKg(bedKg(p.id, b.areaM2))}/an</Text>
                   </View>
                 </View>
-                {pos.length ? <Text style={styles.role}>↔ {partnerText(pos.map((x) => ({ name: x.common, mechanism: x.mechanism })))}</Text> : <Text style={styles.role}>Pas d’association connue avec la guilde.</Text>}
+                {pos.length ? (
+                  <Partners k={`bed:${b.id}`} open={open} toggle={toggle} list={pos.map((x) => ({ name: x.common, mechanism: x.mechanism }))} />
+                ) : (
+                  <Text style={styles.role}>Pas d’association connue avec la guilde.</Text>
+                )}
                 {neg.length ? <Text style={styles.neg}>✕ {neg.map((x) => `${x.common} (${x.mechanism})`).join(' · ')}</Text> : null}
                 <View style={styles.bedCtl}>
                   <Pressable style={styles.step} onPress={() => (b.areaM2 <= 5 ? removeGuildBed(guild.id, b.id) : updateGuildBed(guild.id, b.id, b.areaM2 - 5))} accessibilityLabel={`Retirer 5 m² de ${p.common}`}>
@@ -278,7 +278,12 @@ export default function Composer() {
               <PlantThumb plant={c.plant} size={40} />
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={styles.memberName}>{c.plant.common}</Text>
-                <Text style={styles.role}>↔ {partnerText(c.partners.filter((x) => x.positive).map((x) => ({ name: PLANT_BY_ID.get(x.id)?.common ?? x.id, mechanism: x.mechanism })))}</Text>
+                <Partners
+                  k={`idea:${c.plant.id}`}
+                  open={open}
+                  toggle={toggle}
+                  list={c.partners.filter((x) => x.positive).map((x) => ({ name: PLANT_BY_ID.get(x.id)?.common ?? x.id, mechanism: x.mechanism }))}
+                />
                 <View style={{ alignSelf: 'flex-start' }}>
                   <SmallButton title="Ajouter 10 m²" onPress={() => addGuildBed(guild.id, c.plant.id, 10)} />
                 </View>
@@ -355,10 +360,25 @@ function bedKg(plantId: string, areaM2: number): number {
   const p = gardenProduction({ plants: [], beds: [{ plantId, areaM2 }] }, PLANT_BY_ID, FOOD_BY_ID, MATURITY_YEAR);
   return Object.values(p.byGroup).reduce((a, b) => a + b, 0);
 }
-/** « Pommier : fixation d'azote · Bourrache : attire les auxiliaires · et 6 autres » (3 premiers partenaires). */
-function partnerText(list: { name: string; mechanism: string }[], max = 3): string {
-  const head = list.slice(0, max).map((x) => `${x.name} : ${x.mechanism}`).join(' · ');
-  return list.length > max ? `${head} · et ${list.length - max} autre${list.length - max > 1 ? 's' : ''}` : head;
+/** Partenaires d'une culture : les 3 premiers, puis « Voir les N autres associations » pour tout déplier. */
+function Partners({ k, list, open, toggle, max = 3 }: { k: string; list: { name: string; mechanism: string }[]; open: Set<string>; toggle: (k: string) => void; max?: number }) {
+  const all = open.has(k);
+  return (
+    <View style={{ gap: 2 }}>
+      {list.slice(0, all ? list.length : max).map((x) => (
+        <Text key={x.name} style={styles.role}>
+          ↔ <Text style={{ fontWeight: '700', color: C.text }}>{x.name}</Text> : {x.mechanism}
+        </Text>
+      ))}
+      {list.length > max ? (
+        <Pressable onPress={() => toggle(k)} accessibilityRole="button" style={{ minHeight: 32, justifyContent: 'center' }}>
+          <Text style={{ fontSize: 13, fontWeight: '700', color: C.text, textDecorationLine: 'underline' }}>
+            {all ? 'Réduire' : `Voir les ${list.length - max} autres associations`}
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
 }
 const fmtKg = (kg: number) => `${kg >= 10 ? Math.round(kg) : Math.round(kg * 10) / 10} kg`;
 
@@ -371,8 +391,9 @@ const styles = StyleSheet.create({
   statLabel: { fontSize: 12, color: C.muted, textAlign: 'center' },
   missing: { color: C.warn, fontWeight: '700' },
   toxic: { color: C.bad, fontWeight: '700' },
-  stratumHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, marginBottom: 2 },
-  stratumDot: { width: 12, height: 12, borderRadius: 6 },
+  stratumHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+  stratumBadge: { width: 26, height: 26, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  stratumN: { fontWeight: '800', fontSize: 14 },
   stratumLabel: { fontSize: 15, fontWeight: '800', color: C.text },
   member: { paddingVertical: 8, paddingHorizontal: 8, borderRadius: 14 },
   memberOn: { backgroundColor: C.chip },

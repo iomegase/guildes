@@ -128,3 +128,23 @@ describe('importeur Permapeople', () => {
     expect(nativeOf('')).toBeUndefined();
   });
 });
+
+describe('usages Permapeople → fonctions', () => {
+  it('répulsif, accumulateur, brise-vent, biomasse, aromatique', async () => {
+    const { toRecord } = await import('./permapeople-lib');
+    const rec = toRecord({
+      id: 1,
+      type: 'Plant',
+      scientific_name: 'Testus utilis',
+      name: 'Test',
+      data: [
+        { key: 'Layer', value: 'Shrubs' },
+        { key: 'Life cycle', value: 'Perennial' },
+        { key: 'USDA Hardiness zone', value: '5-9' },
+        { key: 'Utility', value: 'Pest control, Dynamic accumulator, Wind breaker, Biomass, Essential Oil' },
+      ],
+    } as any);
+    expect(rec?.functions).toEqual(expect.arrayContaining(['PEST_REPELLENT', 'DYNAMIC_ACCUMULATOR', 'WINDBREAK', 'MULCH', 'AROMATIC']));
+    expect(rec?.categories).toContain('PPAM');
+  });
+});
