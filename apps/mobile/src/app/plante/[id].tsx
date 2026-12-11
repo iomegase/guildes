@@ -68,6 +68,12 @@ export default function PlantSheet() {
       : undefined,
   );
 
+  // À éviter : associations documentées une par une ; celles qui viennent d'une règle (noyer, fenouil…) regroupées par cause.
+  const avoidKnown = ranked.antagonists.filter((a) => a.edge.origin === 'pair');
+  const byCause = new Map<string, typeof ranked.antagonists>();
+  for (const a of ranked.antagonists) if (a.edge.origin !== 'pair') byCause.set(a.edge.mechanism, [...(byCause.get(a.edge.mechanism) ?? []), a]);
+  const avoidGroups = [...byCause].sort((a, b) => b[1].length - a[1].length);
+
   return (
     <Screen hero={{ title: p.common, lead: `${p.latin} · ${p.family}` }}>
       <PlantHero plant={p} />
@@ -116,6 +122,42 @@ export default function PlantSheet() {
           </View>
         </>
       ) : null}
+      {ranked.antagonists.length ? (
+        <>
+          <H>À éviter ({ranked.antagonists.length})</H>
+          <Muted>Associations déconseillées : concurrence, maladies partagées, substances qui gênent la croissance.</Muted>
+          <View>
+            {avoidKnown.map(({ plant: o, edge: e }) => (
+              <PlantLink key={o.id} plant={o}>
+                <Text style={[link, { color: C.bad, textDecorationColor: C.bad }]}>{o.common}</Text>
+                <Text style={{ color: C.bad }}>{e.mechanism}</Text>
+              </PlantLink>
+            ))}
+          </View>
+          {avoidGroups.map(([mechanism, entries]) => {
+            const key = `avoid:${mechanism}`;
+            const n = shown[key] ?? GROUP_SHOWN;
+            return (
+              <View key={key} style={{ gap: 2 }}>
+                <Text style={{ fontWeight: '800', fontSize: 17, color: C.bad }}>
+                  {mechanism.charAt(0).toUpperCase() + mechanism.slice(1)} <Text style={{ color: C.muted, fontWeight: '500' }}>· {entries.length.toLocaleString('fr-FR')}</Text>
+                </Text>
+                {entries.slice(0, n).map(({ plant: o }) => (
+                  <PlantLink key={o.id} plant={o}>
+                    <Text style={[link, { color: C.bad, textDecorationColor: C.bad }]}>{o.common}</Text>
+                    <Text style={{ color: C.muted }}>{o.common !== o.latin ? o.latin : STRATUM_LABEL_FR[o.strata[0]]}</Text>
+                  </PlantLink>
+                ))}
+                {entries.length > n ? (
+                  <Pressable onPress={() => setShown({ ...shown, [key]: n + 20 })} accessibilityRole="button" style={{ paddingVertical: 8 }}>
+                    <Text style={{ fontWeight: '700', fontSize: 15 }}>Voir {Math.min(20, entries.length - n)} de plus</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            );
+          })}
+        </>
+      ) : null}
       {ranked.groups.length ? (
         <>
           <H>Par fonction</H>
@@ -143,15 +185,6 @@ export default function PlantSheet() {
           })}
         </>
       ) : null}
-      {ranked.antagonists.length ? <H>À éviter ({ranked.antagonists.length})</H> : null}
-      <View>
-        {ranked.antagonists.map(({ plant: o, edge: e }) => (
-          <PlantLink key={o.id} plant={o}>
-            <Text style={[link, { color: C.bad, textDecorationColor: C.bad }]}>{o.common}</Text>
-            <Text style={{ color: C.bad }}>{e.mechanism}</Text>
-          </PlantLink>
-        ))}
-      </View>
       <BigButton title="Où acheter" variant="secondary" onPress={() => router.push({ pathname: '/fournisseurs', params: { plant: p.id } })} />
       <BigButton title="Construire une guilde autour" onPress={() => router.push({ pathname: '/pivot', params: { id: p.id } })} />
       {CARE.get(p.id)?.uses.length ? (

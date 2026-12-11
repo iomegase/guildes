@@ -23,6 +23,8 @@ export const ROUTE_SECTION: Record<string, SectionInfo> = {
   conseils: { color: 'slate', hero: { title: 'Conseils', light: 'et calendrier', lead: 'Amendements, travaux et récoltes, mois par mois.' } },
   soins: { color: 'teal', hero: { title: 'Jardin', light: 'de soins', lead: 'Choisissez vos besoins, puis une plante de départ : l’app compose une guilde de plantes médicinales qui y répondent.' } },
   pharmacopee: { color: 'wine', hero: { title: 'Pharmacopée', light: 'végétale', lead: 'Toutes les plantes médicinales de la base : usages par tradition, besoins du corps, médecine chinoise, précautions.' } },
+  savoir: { color: 'bark', hero: { title: 'Savoir', light: 'jardin-forêt', lead: 'Des articles de fond pour comprendre ce que l’on plante : chiffres, études, idées reçues, et chaque source citée.' } },
+  'article/[slug]': { color: 'bark' },
   fournisseurs: { color: 'taupe', hero: { title: 'Pépinières', light: 'et semenciers', lead: 'Où acheter plants et semences, au plus près de chez vous.' } },
 };
 

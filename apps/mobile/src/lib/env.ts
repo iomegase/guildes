@@ -84,27 +84,41 @@ export interface GeocodeResult {
   lon: number;
   lat: number;
   citycode?: string;
+  /** Nature du lieu (voie, lieu-dit, adresse, commune) : distingue deux libellés identiques. */
+  kind?: string;
 }
 
+const PLACE_KIND: Record<string, string> = { street: 'voie', locality: 'lieu-dit', housenumber: 'adresse', municipality: 'commune' };
+
 export async function geocode(q: string): Promise<GeocodeResult[]> {
-  type FC = { features: { geometry: { coordinates: [number, number] }; properties: { label: string; citycode?: string } }[] };
+  type FC = { features: { geometry: { coordinates: [number, number] }; properties: { label: string; citycode?: string; type?: string } }[] };
   const data = await getJson<FC>(`${IGN}/geocodage/search?q=${encodeURIComponent(q)}&limit=5`);
-  return data.features.map((f) => ({
-    label: f.properties.label,
-    lon: f.geometry.coordinates[0],
-    lat: f.geometry.coordinates[1],
-    citycode: f.properties.citycode,
-  }));
+  // Le service renvoie parfois deux fois le même lieu (même libellé, à quelques mètres) : un seul suffit.
+  const seen = new Set<string>();
+  return data.features
+    .map((f) => ({
+      label: f.properties.label,
+      lon: f.geometry.coordinates[0],
+      lat: f.geometry.coordinates[1],
+      citycode: f.properties.citycode,
+      kind: f.properties.type ? PLACE_KIND[f.properties.type] : undefined,
+    }))
+    .filter((r) => {
+      const k = `${r.label}|${r.lon.toFixed(3)}|${r.lat.toFixed(3)}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
 }
 
 /** Commune et département d'un point (géocodage inverse IGN), pour nommer le terrain. */
 export async function reversePlace(lon: number, lat: number): Promise<SitePlace | undefined> {
-  type FC = { features: { properties: { city?: string; context?: string } }[] };
+  type FC = { features: { properties: { city?: string; context?: string; citycode?: string } }[] };
   const data = await getJson<FC>(`${IGN}/geocodage/reverse?lon=${lon}&lat=${lat}&limit=1`);
   const p = data.features[0]?.properties;
   if (!p?.city) return undefined;
   // context : « 15, Cantal, Auvergne-Rhône-Alpes »
-  return { city: p.city, department: p.context?.split(',')[1]?.trim() };
+  return { city: p.city, department: p.context?.split(',')[1]?.trim(), citycode: p.citycode };
 }
 
 // ---------------- Cadastre ----------------
@@ -113,15 +127,41 @@ export interface ParcelResult {
   geometry: GeoJSON.MultiPolygon;
   centroid: [number, number];
   areaM2?: number;
+  /** Code INSEE de la commune, section (« B ») et numéro (« 141 »), sans zéros de remplissage. */
+  insee?: string;
+  section?: string;
+  numero?: string;
+}
+
+type ParcelFC = {
+  features: { id?: string; geometry: GeoJSON.MultiPolygon; properties: { idu?: string; contenance?: number; code_insee?: string; section?: string; numero?: string } }[];
+};
+
+function toParcel(f: ParcelFC['features'][number] | undefined, fallbackId: string): ParcelResult | undefined {
+  if (!f) return undefined;
+  const p = f.properties;
+  return {
+    id: p.idu ?? f.id ?? fallbackId,
+    geometry: f.geometry,
+    centroid: centroid(f.geometry),
+    areaM2: p.contenance,
+    insee: p.code_insee,
+    section: p.section?.replace(/^0+/, ''),
+    numero: p.numero?.replace(/^0+/, ''),
+  };
+}
+
+/** Parcelle cadastrale sous un point (absente hors cadastre ou sans réseau). */
+export async function parcelAt(lon: number, lat: number): Promise<ParcelResult | undefined> {
+  const geom = encodeURIComponent(JSON.stringify({ type: 'Point', coordinates: [lon, lat] }));
+  const data = await getJson<ParcelFC>(`${APICARTO}/cadastre/parcelle?geom=${geom}`);
+  return toParcel(data.features[0], `${lon},${lat}`);
 }
 
 export async function fetchParcel(inseeCode: string, section: string, numero: string): Promise<ParcelResult | undefined> {
-  type FC = { features: { id?: string; geometry: GeoJSON.MultiPolygon; properties: { idu?: string; contenance?: number } }[] };
   const url = `${APICARTO}/cadastre/parcelle?code_insee=${inseeCode}&section=${section.toUpperCase().padStart(2, '0')}&numero=${numero.padStart(4, '0')}`;
-  const data = await getJson<FC>(url);
-  const f = data.features[0];
-  if (!f) return undefined;
-  return { id: f.properties.idu ?? f.id ?? `${inseeCode}-${section}-${numero}`, geometry: f.geometry, centroid: centroid(f.geometry), areaM2: f.properties.contenance };
+  const data = await getJson<ParcelFC>(url);
+  return toParcel(data.features[0], `${inseeCode}-${section}-${numero}`);
 }
 
 function centroid(g: GeoJSON.MultiPolygon): [number, number] {
@@ -209,6 +249,8 @@ export async function fetchSoilEstimate(lon: number, lat: number): Promise<{ ph?
 export interface SitePlace {
   city: string;
   department?: string;
+  /** Code INSEE : permet de chercher une parcelle par « section numéro » seulement. */
+  citycode?: string;
 }
 
 export interface SiteProfile {
@@ -216,6 +258,8 @@ export interface SiteProfile {
   lat: number;
   /** Commune du terrain (absente hors de France ou sans réseau). */
   place?: SitePlace;
+  /** Parcelle cadastrale du point (sans sa géométrie). */
+  parcel?: { insee?: string; section?: string; numero?: string; areaM2?: number };
   altitude?: number;
   altitudeSource?: 'ign' | 'manual';
   slopeDeg?: number;
@@ -228,7 +272,8 @@ export interface SiteProfile {
   computedAt: string;
 }
 
-export async function computeSiteProfile(lon: number, lat: number): Promise<SiteProfile> {
+/** parcel : déjà trouvée par l'écran (pour la surligner), elle n'est pas redemandée ; null = pas de parcelle. */
+export async function computeSiteProfile(lon: number, lat: number, parcelKnown?: ParcelResult | null): Promise<SiteProfile> {
   const errors: string[] = [];
   const profile: SiteProfile = { lon, lat, errors, computedAt: new Date().toISOString() };
   try {
@@ -237,8 +282,10 @@ export async function computeSiteProfile(lon: number, lat: number): Promise<Site
   } catch (e) {
     errors.push(`Altitude/pente : ${(e as Error).message}`);
   }
-  // Le nom du terrain est un confort : un échec ne compte pas comme une erreur.
-  profile.place = await reversePlace(lon, lat).catch(() => undefined);
+  // Le nom du terrain et sa parcelle sont un confort : un échec ne compte pas comme une erreur.
+  const [place, parcel] = await Promise.all([reversePlace(lon, lat).catch(() => undefined), parcelKnown !== undefined ? parcelKnown ?? undefined : parcelAt(lon, lat).catch(() => undefined)]);
+  profile.place = place;
+  if (parcel) profile.parcel = { insee: parcel.insee, section: parcel.section, numero: parcel.numero, areaM2: parcel.areaM2 };
   try {
     const c = await fetchClimate(lon, lat, profile.altitude);
     profile.climate = c.summary;

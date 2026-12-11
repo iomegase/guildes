@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Text } from '@/components/AppText';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import {
   actionPlan,
   compostPlan,
@@ -18,7 +18,7 @@ import {
   type Texture,
 } from '@guildes/engine';
 import { ToxicityNote } from '@/components/Toxicity';
-import { C, Card, Chip, H, Muted, Screen } from '@/components/ui';
+import { C, Card, Chip, H, Muted, Screen, SmallButton } from '@/components/ui';
 import { PLANT_BY_ID } from '@/lib/data';
 import { useApp } from '@/lib/store';
 
@@ -176,6 +176,7 @@ export default function Conseils() {
           ))}
         </>
       ) : null}
+      <SmallButton title="Comprendre le pourquoi : articles Savoir (compost, paillage…)" onPress={() => router.push('/savoir')} />
       <Muted>Conseils indicatifs, à adapter à votre terrain. Une analyse de sol reste recommandée avant tout amendement important.</Muted>
     </Screen>
   );

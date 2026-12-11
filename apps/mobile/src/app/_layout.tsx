@@ -4,7 +4,8 @@ import { ChevronLeft, House } from 'lucide-react-native';
 import { Pressable } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { sectionOf } from '@/components/section';
-import { F, SECTION } from '@/components/theme';
+import { F, HOME, SECTION } from '@/components/theme';
+import { StepBar } from '@/components/Localiser';
 import { useAttachOrphanBeds } from '@/lib/garden';
 
 export default function Layout() {
@@ -17,14 +18,16 @@ export default function Layout() {
       <Stack
         screenOptions={({ route }) => {
           // En-tête à la couleur de la section ; le titre est dans le bloc couleur de l'écran (sauf la carte).
-          const { bg, text } = SECTION[sectionOf(route.name).color];
+          // Localiser : en-tête blanc avec les étapes du parcours (la carte prend la couleur).
+          const steps = route.name === 'localiser';
+          const { bg, text } = steps ? { bg: '#FFFFFF', text: HOME.ink } : SECTION[sectionOf(route.name).color];
           return {
             headerStyle: { backgroundColor: bg },
             headerShadowVisible: false,
             headerTintColor: text,
             headerTitleStyle: { fontFamily: F.bold, fontSize: 18 },
             headerTitleAlign: 'center',
-            headerTitle: route.name === 'localiser' ? undefined : () => null,
+            headerTitle: steps ? () => <StepBar current={1} /> : () => null,
             contentStyle: { backgroundColor: '#FFFFFF' },
             // Retour et Accueil sur chaque écran, même ouvert directement (lien, rechargement web) : pas d'historique.
             headerLeft: route.name === 'index' ? undefined : () => <BackButton color={text} />,
@@ -46,6 +49,8 @@ export default function Layout() {
         <Stack.Screen name="soins" options={{ title: 'Jardin de soins' }} />
         <Stack.Screen name="pharmacopee" options={{ title: 'Pharmacopée' }} />
         <Stack.Screen name="plante/[id]" options={{ title: 'Fiche plante' }} />
+        <Stack.Screen name="savoir" options={{ title: 'Savoir' }} />
+        <Stack.Screen name="article/[slug]" options={{ title: 'Article' }} />
       </Stack>
     </GestureHandlerRootView>
   );

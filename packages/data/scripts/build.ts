@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, resolve } from 'node:path';
 import { DATA_VERSION, FOOD, PAIRS, PLANTS as CURATED, RULES, SUPPLIERS } from '../src';
 import { estimateFood } from '../src/food-estimate';
-import { MEDICINAL_EMA } from '../src/medicinal';
+import { markMedicinal, MEDICINAL_EMA } from '../src/medicinal';
 import { toxicityInfo, type CareData } from '@guildes/engine';
 import { binomial, DEFAULT_PROVENANCE, isPlantOverlay, mergePlants, type PlantOverlay } from '../src/merge';
 
@@ -38,7 +38,14 @@ for (const p of PLANTS) {
     if (!p.categories.includes('PPAM')) p.categories.push('PPAM');
     n++;
   }
-  console.log(`Plantes médicinales reconnues (EMA) ajoutées : ${n} · total médicinales : ${PLANTS.filter((p) => p.functions.includes('MEDICINAL')).length}`);
+  console.log(`Plantes médicinales reconnues (EMA) ajoutées : ${n}`);
+  // Puis toute la pharmacopée (Duke, TCM-MKG) : le filtre « médicinale » montre les mêmes plantes que la Pharmacopée.
+  const pharma = resolve(importsDir, 'pharmacopeia.json');
+  if (existsSync(pharma)) {
+    const { items } = JSON.parse(readFileSync(pharma, 'utf8')) as { items: Record<string, unknown> };
+    console.log(`Plantes de la pharmacopée marquées médicinales : ${markMedicinal(PLANTS, Object.keys(items))}`);
+  }
+  console.log(`Total médicinales : ${PLANTS.filter((p) => p.functions.includes('MEDICINAL')).length}`);
 }
 const licenceOf = new Map<string, string>(overlays.map((o) => [o.source, o.licence]));
 if (overlays.length) {

@@ -1,3 +1,6 @@
+import type { Plant } from '@guildes/engine';
+import { binomial } from './merge';
+
 /**
  * Plantes médicinales reconnues : espèces dont une drogue végétale fait l'objet d'une monographie
  * de l'Union européenne (EMA, comité HMPC), liste établie pour Guildes. Usage médicinal reconnu ≠ automédication :
@@ -29,3 +32,21 @@ export const MEDICINAL_EMA: readonly string[] = [
   'Borago officinalis', 'Galium verum', 'Galium aparine', 'Glechoma hederacea', 'Lamium album', 'Prunella vulgaris',
   'Pulmonaria officinalis', 'Stellaria media', 'Tussilago farfara', 'Sanguisorba minor', 'Sanguisorba officinalis', 'Geum urbanum',
 ];
+
+/**
+ * La fonction « médicinale » et la catégorie PPAM suivent la pharmacopée (Duke, TCM-MKG, EMA) : Permapeople en renseigne
+ * très peu. Renvoie le nombre de plantes modifiées.
+ */
+export function markMedicinal(plants: Plant[], binomials: Iterable<string>): number {
+  const keys = new Set([...binomials].map((b) => binomial(b)));
+  let n = 0;
+  for (const p of plants) {
+    if (!keys.has(binomial(p.latin))) continue;
+    const fn = !p.functions.includes('MEDICINAL');
+    const cat = !p.categories.includes('PPAM');
+    if (fn) p.functions.push('MEDICINAL');
+    if (cat) p.categories.push('PPAM');
+    if (fn || cat) n++;
+  }
+  return n;
+}

@@ -42,7 +42,8 @@
         }
       ],
       "@maplibre/maplibre-react-native",
-      "expo-font"
+      "expo-font",
+      "expo-asset"
     ],
     "scheme": "guildes",
     "experiments": {

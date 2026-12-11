@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { PanResponder, Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import { Text } from '@/components/AppText';
 import Svg, { Circle, Line } from 'react-native-svg';
@@ -13,8 +13,12 @@ import { plantRole, summarizeGuild } from '@/lib/guild-summary';
 import { ToxicityNote, ToxicTag } from '@/components/Toxicity';
 import { FOOD_BY_ID, PLANT_BY_ID, PLANTS, RELATIONS, searchPlants } from '@/lib/data';
 import { MATURITY_YEAR } from '@/lib/autonomy';
+import { guildBodies } from '@/lib/guild3d';
 import { pushGuild } from '@/lib/supabase';
 import { useApp, type SavedGuild } from '@/lib/store';
+
+// three.js n'est chargé que si l'on ouvre la vue 3D.
+const Guild3D = lazy(() => import('@/components/Guild3D'));
 
 const STRATUM_COLOR = Object.fromEntries(Object.entries(STRATUM_STYLE).map(([k, v]) => [k, v.bg])) as Record<Stratum, string>;
 
@@ -29,6 +33,7 @@ export default function Composer() {
   const { width } = useWindowDimensions();
   const [selected, setSelected] = useState<string>();
   const [syncMsg, setSyncMsg] = useState<string>();
+  const [show3d, setShow3d] = useState(false);
 
   // Largeur utile de l'écran (marges de 20 px), plafonnée sur grand écran.
   const size = Math.min(width - 40, 520);
@@ -156,6 +161,17 @@ export default function Composer() {
         ))}
       </View>
 
+      <H>Vue 3D</H>
+      {show3d ? (
+        <Suspense fallback={<Muted>Chargement de la vue 3D…</Muted>}>
+          <Muted>Les plantes à maturité, à l’échelle. Glissez pour tourner autour ; touchez une plante de la liste pour la faire ressortir.</Muted>
+          <Guild3D bodies={guildBodies(guild.members, (id) => PLANT_BY_ID.get(id))} />
+          <SmallButton title="Masquer la vue 3D" onPress={() => setShow3d(false)} />
+        </Suspense>
+      ) : (
+        <SmallButton title="Voir les strates en 3D" onPress={() => setShow3d(true)} />
+      )}
+
       <H>Plantes de la guilde</H>
       <Muted>Touchez une plante pour la retrouver sur le plan.</Muted>
       {byStratum.map(({ stratum, plants }) => (
@@ -176,6 +192,16 @@ export default function Composer() {
                 selected={on}
                 onPress={() => setSelected(on ? undefined : m.plant.id)}
                 accessibilityLabel={`${m.plant.common}, ${on ? 'sélectionnée' : 'toucher pour la montrer sur le plan'}`}
+                footer={
+                  on ? (
+                    <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                      <SmallButton title="Voir la fiche" onPress={() => router.push({ pathname: '/plante/[id]', params: { id: m.plant.id } })} />
+                      <Pressable onPress={() => remove(m.plant.id)} style={styles.removeBtn} accessibilityRole="button">
+                        <Text style={styles.removeText}>Retirer de la guilde</Text>
+                      </Pressable>
+                    </View>
+                  ) : null
+                }
               >
                 <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
                   <PlantThumb plant={m.plant} size={48} />
@@ -193,14 +219,6 @@ export default function Composer() {
                   </Text>
                 ) : null}
                 {on ? <ToxicityNote plant={m.plant} /> : null}
-                {on ? (
-                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                    <SmallButton title="Voir la fiche" onPress={() => router.push({ pathname: '/plante/[id]', params: { id: m.plant.id } })} />
-                    <Pressable onPress={() => remove(m.plant.id)} style={styles.removeBtn} accessibilityRole="button">
-                      <Text style={styles.removeText}>Retirer de la guilde</Text>
-                    </Pressable>
-                  </View>
-                ) : null}
               </StratumCard>
             );
           })}

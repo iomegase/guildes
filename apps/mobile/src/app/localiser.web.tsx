@@ -1,167 +1,58 @@
 import { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/AppText';
-import * as Location from 'expo-location';
-import { router } from 'expo-router';
-import { aspectLabelFr, formatUsdaZone } from '@guildes/engine';
-import { BigButton, C, Chip, Muted, Pill } from '@/components/ui';
-import { computeSiteProfile, fetchParcel, geocode, IGN_ATTRIBUTION, IGN_STYLE, withManualAltitude, climateSourceLabel, type GeocodeResult } from '@/lib/env';
-import { useApp } from '@/lib/store';
+import { CadastreToggle, MAP_CONTROLS_BOTTOM, MapSearch, PANEL_OVERLAP, SitePanel, StickyCta } from '@/components/Localiser';
 import { FRANCE_VIEW, WebTileMap, type MapView } from '@/components/WebTileMap';
+import { IGN_ATTRIBUTION } from '@/lib/env';
+import { useLocaliser } from '@/lib/localiser';
+import { useApp } from '@/lib/store';
 
-type Mode = 'map' | 'address' | 'cadastre';
+/** Hauteur de la barre d'action fixée en bas (sans la zone de sécurité). */
+const CTA_HEIGHT = 82;
 
 export default function Localiser() {
-  const { site, setSite } = useApp();
-  const [view, setView] = useState<MapView>(site ? { lon: site.lon, lat: site.lat, zoom: 17 } : FRANCE_VIEW);
-  const [point, setPoint] = useState<[number, number] | undefined>(site ? [site.lon, site.lat] : undefined);
-  const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState<Mode>('map');
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState<GeocodeResult[]>([]);
-  /** Adresse choisie : « Rechercher » sans changer le texte recentre la carte dessus. */
-  const [chosen, setChosen] = useState<GeocodeResult>();
-  const [insee, setInsee] = useState('');
-  const [section, setSection] = useState('');
-  const [numero, setNumero] = useState('');
-  const [message, setMessage] = useState<string>();
-  const [altEdit, setAltEdit] = useState('');
-
-  async function analyse(lon: number, lat: number) {
-    setPoint([lon, lat]);
-    setView((v) => ({ lon, lat, zoom: Math.max(v.zoom, 17) }));
-    setBusy(true);
-    setMessage(undefined);
-    const p = await computeSiteProfile(lon, lat);
-    setSite(p);
-    setBusy(false);
-    if (p.errors.length) setMessage(p.errors.join('\n'));
-  }
-
-  async function useMyPosition() {
-    setMessage(undefined);
-    try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') return setMessage('Autorisation de localisation refusée');
-      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
-      analyse(pos.coords.longitude, pos.coords.latitude);
-    } catch {
-      setMessage(
-        Platform.OS === 'web'
-          ? 'Position indisponible : le navigateur n’autorise le GPS que sur une page sécurisée (https). Utilisez l’adresse ou le cadastre.'
-          : 'Position indisponible : vérifiez que la localisation est activée, ou utilisez l’adresse.',
-      );
-    }
-  }
-
-  async function searchAddress() {
-    setMessage(undefined);
-    if (chosen && query.trim() === chosen.label) {
-      setView({ lon: chosen.lon, lat: chosen.lat, zoom: 17 });
-      return;
-    }
-    try {
-      const found = await geocode(query);
-      setResults(found);
-      if (!found.length) setMessage('Aucune adresse trouvée : essayez avec la commune ou le code postal');
-    } catch (e) {
-      setMessage(`Recherche d’adresse impossible : ${(e as Error).message}`);
-    }
-  }
-
-  async function searchParcel() {
-    try {
-      setBusy(true);
-      const p = await fetchParcel(insee, section, numero);
-      setBusy(false);
-      if (!p) return setMessage('Parcelle introuvable');
-      analyse(p.centroid[0], p.centroid[1]);
-    } catch (e) {
-      setBusy(false);
-      setMessage(`Cadastre indisponible : ${(e as Error).message}`);
-    }
-  }
-
-  function applyManualAltitude() {
-    const alt = Number(altEdit.replace(',', '.'));
-    if (!site || !Number.isFinite(alt)) return;
-    setSite(withManualAltitude(site, alt));
-    setAltEdit('');
-  }
+  const insets = useSafeAreaInsets();
+  const initial = useApp.getState().site; // terrain déjà enregistré : la carte s'ouvre dessus
+  const [view, setView] = useState<MapView>(initial ? { lon: initial.lon, lat: initial.lat, zoom: 17 } : FRANCE_VIEW);
+  const [cadastre, setCadastre] = useState(true);
+  const loc = useLocaliser((lon, lat) => setView((v) => ({ lon, lat, zoom: Math.max(v.zoom, 17) })));
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={{ flex: 1 }}>
-        <WebTileMap view={view} onViewChange={setView} point={point} onPick={analyse} />
-        <Text style={styles.attrib}>{IGN_ATTRIBUTION}</Text>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: '#FFFFFF' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={styles.map}>
+        <WebTileMap
+          view={view}
+          onViewChange={setView}
+          point={loc.point}
+          onPick={(lon, lat) => {
+            loc.clearResults();
+            loc.analyse(lon, lat);
+          }}
+          cadastre={cadastre}
+          parcel={loc.parcel?.geometry}
+          onLocate={loc.locate}
+          controlsBottom={MAP_CONTROLS_BOTTOM}
+        />
+        <MapSearch onSearch={loc.search} results={loc.results} onPick={loc.pick} />
+        <CadastreToggle on={cadastre} onChange={setCadastre} />
+        <Text style={[styles.attrib, { bottom: PANEL_OVERLAP + 2 }]} pointerEvents="none">
+          {IGN_ATTRIBUTION}
+        </Text>
       </View>
 
-      <ScrollView style={styles.panel} contentContainerStyle={{ gap: 10, padding: 16 }} keyboardShouldPersistTaps="handled">
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Chip label="Carte / GPS" active={mode === 'map'} onPress={() => setMode('map')} />
-          <Chip label="Adresse" active={mode === 'address'} onPress={() => setMode('address')} />
-          <Chip label="Cadastre" active={mode === 'cadastre'} onPress={() => setMode('cadastre')} />
-        </View>
-
-        {mode === 'map' ? (
-          <>
-            <Muted>Touchez la carte à l’endroit du prélèvement de sol, ou :</Muted>
-            <BigButton title="📍 Ma position" onPress={useMyPosition} />
-          </>
-        ) : null}
-
-        {mode === 'address' ? (
-          <>
-            <TextInput style={styles.input} placeholder="Adresse de la ferme" value={query} onChangeText={setQuery} onSubmitEditing={searchAddress} returnKeyType="search" />
-            <BigButton title="Rechercher" onPress={searchAddress} />
-            {results.map((r) => (
-              <Chip key={r.label} label={r.label} onPress={() => { setInsee(r.citycode ?? ''); setQuery(r.label); setChosen(r); setResults([]); analyse(r.lon, r.lat); }} />
-            ))}
-          </>
-        ) : null}
-
-        {mode === 'cadastre' ? (
-          <>
-            <TextInput style={styles.input} placeholder="Code INSEE de la commune (ex. 09130)" keyboardType="number-pad" value={insee} onChangeText={setInsee} />
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <TextInput style={[styles.input, { flex: 1 }]} placeholder="Section (ex. F)" autoCapitalize="characters" value={section} onChangeText={setSection} />
-              <TextInput style={[styles.input, { flex: 1 }]} placeholder="Numéro (ex. 114)" keyboardType="number-pad" value={numero} onChangeText={setNumero} />
-            </View>
-            <BigButton title="Trouver la parcelle" onPress={searchParcel} disabled={!insee || !section || !numero} />
-            <Muted>Astuce : la recherche par adresse renseigne le code INSEE.</Muted>
-          </>
-        ) : null}
-
-        {busy ? <ActivityIndicator color={C.primary} size="large" /> : null}
-        {message ? <Text style={{ color: C.bad }}>{message}</Text> : null}
-
-        {site && !busy ? (
-          <>
-            <View style={styles.pills}>
-              <Pill label={`Altitude${site.altitudeSource === 'manual' ? ' (saisie)' : ''}`} value={site.altitude != null ? `${site.altitude} m` : '—'} />
-              <Pill label="Exposition" value={aspectLabelFr(site.aspectDeg)} />
-              <Pill label="Pente" value={site.slopeDeg != null ? `${site.slopeDeg}°` : '—'} />
-              <Pill label="Pluie" value={site.climate ? `${site.climate.annualRain} mm` : '—'} />
-              <Pill label="Été (juin-août)" value={site.climate ? `${site.climate.summerRain} mm` : '—'} />
-              <Pill label="Jours de gel" value={site.climate ? `${site.climate.frostDaysPerYear}` : '—'} />
-              <Pill label="Zone USDA" value={site.usdaZone != null ? formatUsdaZone(site.usdaZone) : '—'} />
-            </View>
-            {climateSourceLabel(site) ? <Muted>{climateSourceLabel(site)}</Muted> : null}
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <TextInput style={[styles.input, { flex: 1 }]} placeholder="Corriger l’altitude (m)" keyboardType="numeric" value={altEdit} onChangeText={setAltEdit} />
-              <BigButton title="OK" variant="secondary" onPress={applyManualAltitude} />
-            </View>
-            <BigButton title="Continuer → Sol" onPress={() => router.push('/sol')} />
-          </>
-        ) : null}
-      </ScrollView>
+      <View style={styles.panel}>
+        <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 16, paddingBottom: CTA_HEIGHT + insets.bottom + 16 }} keyboardShouldPersistTaps="handled">
+          <SitePanel site={loc.site} hasPoint={!!loc.point} busy={loc.busy} message={loc.message} onLocate={loc.locate} onSite={loc.setSite} />
+        </ScrollView>
+      </View>
+      <StickyCta ready={!!loc.site && !!loc.point && !loc.busy} bottomInset={insets.bottom} />
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  panel: { maxHeight: '55%', backgroundColor: '#FFFFFF', borderTopLeftRadius: 20, borderTopRightRadius: 20 },
-  attrib: { position: 'absolute', bottom: 4, right: 6, fontSize: 10, color: '#fff', textShadowColor: '#000', textShadowRadius: 2 },
-  input: { minHeight: 52, borderRadius: 12, borderWidth: 1, borderColor: C.border, backgroundColor: '#fff', paddingHorizontal: 14, fontSize: 16 },
-  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  map: { flex: 1, minHeight: 260 },
+  panel: { maxHeight: '60%', marginTop: -PANEL_OVERLAP, backgroundColor: '#FFFFFF', borderTopLeftRadius: 22, borderTopRightRadius: 22 },
+  attrib: { position: 'absolute', right: 64, fontSize: 10, color: '#fff', textShadowColor: '#000', textShadowRadius: 2 },
 });

@@ -6,7 +6,9 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import { Text } from '@/components/AppText';
+import Svg, { Path } from 'react-native-svg';
+import { LocateFixed, Minus, Plus } from 'lucide-react-native';
+import { HOME, SECTION } from '@/components/theme';
 import { IGN_STYLE } from '@/lib/env';
 
 const TILE = 256;
@@ -72,11 +74,23 @@ export function WebTileMap({
   onViewChange,
   point,
   onPick,
+  cadastre = true,
+  parcel,
+  onLocate,
+  controlsBottom = 12,
 }: {
   view: MapView;
   onViewChange: (v: MapView) => void;
   point?: [number, number];
   onPick: (lon: number, lat: number) => void;
+  /** Lignes du cadastre (à partir du zoom 15). */
+  cadastre?: boolean;
+  /** Parcelle choisie, surlignée. */
+  parcel?: GeoJSON.MultiPolygon;
+  /** Bouton « Ma position » sous le zoom. */
+  onLocate?: () => void;
+  /** Marge basse des boutons (le panneau du dessous recouvre le bas de la carte). */
+  controlsBottom?: number;
 }) {
   const [size, setSize] = useState<{ w: number; h: number }>();
   const onLayout = (e: LayoutChangeEvent) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
@@ -198,7 +212,7 @@ export function WebTileMap({
           left: tx * ts - x0,
           top: ty * ts - y0,
           ortho: tileUrl(IGN_STYLE.sources.ortho.tiles[0], tz, wx, ty),
-          cadastre: tz >= 15 ? tileUrl(IGN_STYLE.sources.cadastre.tiles[0], tz, wx, ty) : undefined,
+          cadastre: cadastre && tz >= 15 ? tileUrl(IGN_STYLE.sources.cadastre.tiles[0], tz, wx, ty) : undefined,
         });
       }
     }
@@ -213,6 +227,21 @@ export function WebTileMap({
     pin = { left: px - cx + size.w / 2, top: py - cy + size.h / 2 };
   }
 
+  // Contour de la parcelle, en pixels d'écran.
+  let parcelPath: string | undefined;
+  if (parcel && size) {
+    parcelPath = parcel.coordinates
+      .map((poly) =>
+        poly
+          .map((ring) => ring.map(([lon, lat], i) => {
+            const [px, py] = project(lon, lat, view.zoom);
+            return `${i ? 'L' : 'M'}${(px - cx + size.w / 2).toFixed(1)} ${(py - cy + size.h / 2).toFixed(1)}`;
+          }).join(' ') + ' Z')
+          .join(' '),
+      )
+      .join(' ');
+  }
+
   // +1 px évite les fines lignes entre tuiles mises à l'échelle.
   const tileBox = { width: ts + 1, height: ts + 1 };
 
@@ -225,19 +254,26 @@ export function WebTileMap({
             {t.cadastre ? <Image source={{ uri: t.cadastre }} style={[tileBox, StyleSheet.absoluteFill]} /> : null}
           </View>
         ))}
-        {pin ? <View pointerEvents="none" style={[styles.pin, { left: pin.left - 11, top: pin.top - 11 }]} /> : null}
+        {parcelPath && size ? (
+          <Svg width={size.w} height={size.h} style={StyleSheet.absoluteFill} pointerEvents="none">
+            <Path d={parcelPath} fill={SECTION.ochre.bg} fillOpacity={0.3} stroke={SECTION.ochre.bg} strokeWidth={3} fillRule="evenodd" />
+          </Svg>
+        ) : null}
+        {pin ? <View pointerEvents="none" style={[styles.pin, { left: pin.left - 13, top: pin.top - 13 }]} /> : null}
       </View>
-      <View style={styles.zoom}>
-        <Pressable style={styles.zoomBtn} onPress={() => zoomBy(1)} accessibilityLabel="Zoomer">
-          <Text style={styles.zoomText}>+</Text>
+      <View style={[styles.controls, { bottom: controlsBottom }]}>
+        <Pressable style={({ pressed }) => [styles.ctrl, pressed && { opacity: 0.7 }]} onPress={() => zoomBy(1)} accessibilityRole="button" accessibilityLabel="Zoomer">
+          <Plus size={22} color={HOME.ink} strokeWidth={2.4} />
         </Pressable>
-        <Pressable style={styles.zoomBtn} onPress={() => zoomBy(-1)} accessibilityLabel="Dézoomer">
-          <Text style={styles.zoomText}>−</Text>
+        <Pressable style={({ pressed }) => [styles.ctrl, pressed && { opacity: 0.7 }]} onPress={() => zoomBy(-1)} accessibilityRole="button" accessibilityLabel="Dézoomer">
+          <Minus size={22} color={HOME.ink} strokeWidth={2.4} />
         </Pressable>
+        {onLocate ? (
+          <Pressable style={({ pressed }) => [styles.locate, pressed && { opacity: 0.7 }]} onPress={onLocate} accessibilityRole="button" accessibilityLabel="Ma position">
+            <LocateFixed size={20} color="#FFFFFF" strokeWidth={2} />
+          </Pressable>
+        ) : null}
       </View>
-      <Text style={styles.hint} pointerEvents="none">
-        {view.zoom < PICK_ZOOM ? 'Glissez, pincez, ou touchez pour vous rapprocher' : 'Touchez l’endroit du prélèvement'}
-      </Text>
     </View>
   );
 }
@@ -245,9 +281,8 @@ export function WebTileMap({
 const styles = StyleSheet.create({
   wrap: { flex: 1, overflow: 'hidden', backgroundColor: '#7d8f5a' },
   tile: { position: 'absolute' },
-  pin: { position: 'absolute', width: 22, height: 22, borderRadius: 11, backgroundColor: '#c0392b', borderWidth: 3, borderColor: '#fff' },
-  zoom: { position: 'absolute', top: 10, right: 10, gap: 8 },
-  zoomBtn: { width: 44, height: 44, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center' },
-  zoomText: { fontSize: 24, fontWeight: '800', color: '#2f6b3a' },
-  hint: { position: 'absolute', top: 10, left: 10, right: 64, alignSelf: 'flex-start', backgroundColor: 'rgba(0,0,0,0.55)', color: '#fff', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, fontSize: 13 },
+  pin: { position: 'absolute', width: 26, height: 26, borderRadius: 13, backgroundColor: SECTION.rust.bg, borderWidth: 4, borderColor: '#fff' },
+  controls: { position: 'absolute', right: 12, gap: 8 },
+  ctrl: { width: 44, height: 44, borderRadius: 12, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', boxShadow: '0px 4px 12px 0px rgba(40,44,52,0.18)' },
+  locate: { width: 44, height: 44, borderRadius: 22, backgroundColor: HOME.ink, alignItems: 'center', justifyContent: 'center', boxShadow: '0px 4px 12px 0px rgba(40,44,52,0.25)' },
 });

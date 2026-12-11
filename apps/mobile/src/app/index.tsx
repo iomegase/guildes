@@ -5,6 +5,7 @@ import {
   ChartPie,
   CloudRain,
   FlaskConical,
+  GraduationCap,
   HeartPulse,
   MapPin,
   Mountain,
@@ -22,6 +23,7 @@ import { formatUsdaZone } from '@guildes/engine';
 import { F, HOME, SHADOW } from '@/components/theme';
 import { DATA_VERSION, PLANTS, SUPPLIERS } from '@/lib/data';
 import { CARE } from '@/lib/care';
+import { ARTICLES } from '@/lib/savoir';
 import { useApp } from '@/lib/store';
 
 const nf = (n: number) => n.toLocaleString('fr-FR');
@@ -40,9 +42,10 @@ export default function Home() {
     { title: 'Jardin de soins', text: 'Une guilde pour vos besoins de santé', Icon: HeartPulse, color: HOME.tabs.teal, figure: '+', href: '/soins' },
     { title: 'Pharmacopée', text: 'Toutes les plantes médicinales', Icon: FlaskConical, color: HOME.tabs.wine, figure: compact(CARE.size), href: '/pharmacopee', label: `${CARE.size} plantes médicinales` },
     { title: 'Conseils', text: 'Travaux et récoltes du mois', Icon: CalendarDays, color: HOME.tabs.slate, figure: month(), href: '/conseils', label: `mois de ${month()}` },
+    { title: 'Savoir', text: 'Le jardin-forêt expliqué, sources à l’appui', Icon: GraduationCap, color: HOME.tabs.bark, figure: String(ARTICLES.length), href: '/savoir', label: `${ARTICLES.length} articles` },
     { title: 'Pépinières', text: 'Où acheter plants et semences', Icon: Store, color: HOME.tabs.taupe, figure: String(SUPPLIERS.length), href: '/fournisseurs', label: `${SUPPLIERS.length} adresses` },
   ];
-  const rows = [cards.slice(0, 2), cards.slice(2, 4), cards.slice(4, 6), cards.slice(6, 8)];
+  const rows = Array.from({ length: Math.ceil(cards.length / 2) }, (_, i) => cards.slice(i * 2, i * 2 + 2));
 
   const station = site?.climateStations?.[0];
   const cta = !site
