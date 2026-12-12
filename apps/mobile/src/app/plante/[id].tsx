@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Pressable, View } from 'react-native';
-import { Text } from '@/components/AppText';
+import { View } from 'react-native';
 import { ToxicityNote } from '@/components/Toxicity';
 import { CareSection } from '@/components/CareSection';
 import { CARE } from '@/lib/care';
-import { completeness, evaluatePlant, monthNameFr, plantingWindow, rankCompanions, STRATUM_LABEL_FR, type Plant } from '@guildes/engine';
-import { BigButton, C, Card, H, Muted, Pill, Screen } from '@/components/ui';
-import { PlantHero, PlantThumb } from '@/components/PlantPhoto';
-import { PLANT_BY_ID, RELATIONS } from '@/lib/data';
+import { completeness, evaluatePlant, plantingWindow, rankCompanions, STRATUM_LABEL_FR, toxicityInfo, type Plant } from '@guildes/engine';
+import { BigButton, H, Muted, Screen } from '@/components/ui';
+import { PlantHero } from '@/components/PlantPhoto';
+import { CAUSES } from '@/lib/causes';
+import { FactBlock, FitCard, FitLocked, LinkBlock, SeasonStrip, type Fact, type SeasonRow } from '@/components/PlantSheetParts';
+import { fitStats } from '@/lib/fit-stats';
+import { FOOD_BY_ID, PLANT_BY_ID, RELATIONS } from '@/lib/data';
 import { siteConditions, useApp } from '@/lib/store';
 
 const LIGHT = { SUN: 'soleil', PART: 'mi-ombre', SHADE: 'ombre' } as const;
@@ -16,6 +18,8 @@ const POL = { SELF: 'autofertile', PARTIAL: 'partiellement autofertile', CROSS: 
 const ROOT = { SHALLOW: 'superficielles', MEDIUM: 'moyennes', DEEP: 'profondes' } as const;
 const SUCC = { PIONEER: 'pionnière', INTERMEDIATE: 'intermédiaire', MATURE: 'forêt mature' } as const;
 const NAT = { FR: 'indigène en France', EUROPE: 'européenne', EXOTIC: 'exotique' } as const;
+const WATER: Record<number, string> = { 1: 'très peu (1/5)', 2: 'peu (2/5)', 3: 'moyen (3/5)', 4: 'frais (4/5)', 5: 'sol humide (5/5)' };
+const fmtM = (n: number) => `${n.toLocaleString('fr-FR')} m`;
 const CONF = { SCIENTIFIC: 'étude', OBSERVED: 'observé', TRADITIONAL: 'tradition' } as const;
 
 /** Plantes affichées d'emblée par rôle ; les autres derrière « Voir 20 de plus ». */
@@ -74,86 +78,73 @@ export default function PlantSheet() {
   for (const a of ranked.antagonists) if (a.edge.origin !== 'pair') byCause.set(a.edge.mechanism, [...(byCause.get(a.edge.mechanism) ?? []), a]);
   const avoidGroups = [...byCause].sort((a, b) => b[1].length - a[1].length);
 
+  const planting = plantingWindow(p, { altitude: site?.altitude, usdaZone: site?.usdaZone });
+  const season: SeasonRow[] = [
+    { label: 'Plantation', months: planting.months, color: '#4C8C3F' },
+    ...(p.traits?.floweringMonths?.length ? [{ label: 'Floraison', months: p.traits.floweringMonths, color: '#D27AA5' }] : []),
+    ...(FOOD_BY_ID.get(p.id)?.harvestMonths.length ? [{ label: 'Récolte', months: FOOD_BY_ID.get(p.id)!.harvestMonths, color: '#E39B2D' }] : []),
+  ];
+  const needs: Fact[] = [
+    { label: 'Lumière', def: 'light', value: p.light.map((l) => LIGHT[l]).join(', '), estimated: est('light') },
+    { label: 'Eau', def: 'water', value: WATER[p.water] ?? `${p.water}/5`, estimated: est('water') },
+    { label: 'pH du sol', def: 'ph', value: `${p.phMin} à ${p.phMax}`, estimated: est('phMin') },
+    { label: 'Rusticité', def: 'climate', value: p.lifecycle === 'PERENNIAL' ? `zone ${p.usdaMin}` : p.lifecycle === 'ANNUAL' ? 'annuelle' : 'bisannuelle', estimated: est('usdaMin') },
+    ...(p.altMax ? [{ label: 'Altitude max', def: 'altitude' as const, value: `${p.altMax.toLocaleString('fr-FR')} m` }] : []),
+  ];
+  const portrait: Fact[] = [
+    { label: 'Strate', def: 'strata', value: p.strata.map((s) => STRATUM_LABEL_FR[s]).join(', ') },
+    { label: 'Taille adulte', def: 'size', value: `${fmtM(p.height)} de haut, ${fmtM(p.width)} de large` },
+    ...(p.traits?.rootDepth ? [{ label: 'Racines', def: 'roots' as const, value: ROOT[p.traits.rootDepth] }] : []),
+    ...(p.traits?.pollination ? [{ label: 'Pollinisation', def: 'pollination' as const, value: POL[p.traits.pollination] }] : []),
+    ...(p.traits?.succession ? [{ label: 'Succession', def: 'succession' as const, value: SUCC[p.traits.succession] }] : []),
+    ...(p.traits?.native ? [{ label: 'Origine', def: 'origin' as const, value: NAT[p.traits.native] }] : []),
+    { label: 'Fiche renseignée', def: 'completeness', value: `${Math.round(completeness(p).score * 100)} %` },
+  ];
+
   return (
     <Screen hero={{ title: p.common, lead: `${p.latin} · ${p.family}` }}>
       <PlantHero plant={p} />
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <Pill label="Strate" value={p.strata.map((s) => STRATUM_LABEL_FR[s]).join(', ')} />
-        <Pill label={est('phMin') ? 'pH (estimé)' : 'pH'} value={`${p.phMin} – ${p.phMax}`} />
-        <Pill label={est('water') ? 'Eau (estimée)' : 'Eau'} value={`${p.water}/5`} />
-        <Pill label={est('usdaMin') ? 'Rusticité (estimée)' : 'Rusticité'} value={p.lifecycle === 'PERENNIAL' ? `zone ${p.usdaMin}` : p.lifecycle === 'ANNUAL' ? 'annuelle' : 'bisannuelle'} />
-        <Pill label="Taille adulte" value={`${p.height} × ${p.width} m`} />
-        <Pill label={est('light') ? 'Lumière (estimée)' : 'Lumière'} value={p.light.map((l) => LIGHT[l]).join(', ')} />
-        {p.altMax ? <Pill label="Altitude max" value={`${p.altMax} m`} /> : null}
-        {p.traits?.pollination ? <Pill label="Pollinisation" value={POL[p.traits.pollination]} /> : null}
-        {p.traits?.rootDepth ? <Pill label="Racines" value={ROOT[p.traits.rootDepth]} /> : null}
-        {p.traits?.floweringMonths ? <Pill label="Floraison" value={p.traits.floweringMonths.map((m) => monthNameFr(m).slice(0, 4)).join(' ')} /> : null}
-        {p.traits?.succession ? <Pill label="Succession" value={SUCC[p.traits.succession]} /> : null}
-        {p.traits?.native ? <Pill label="Origine" value={NAT[p.traits.native]} /> : null}
-        <Pill label="Fiabilité de la fiche" value={`${Math.round(completeness(p).score * 100)} %`} />
-      </View>
-      <Muted>
-        Plantation : {plantingWindow(p, { altitude: site?.altitude, usdaZone: site?.usdaZone }).months.map(monthNameFr).join(', ')}
-      </Muted>
-      <ToxicityNote plant={p} />
-      {fit ? (
-        <Card style={{ borderColor: fit.status === 'ok' ? C.ok : fit.status === 'warning' ? C.warn : C.bad }}>
-          <Text style={{ fontWeight: '800' }}>Sur votre terrain : {fit.status === 'excluded' ? 'non adaptée' : `${fit.score}/100`}</Text>
-          {fit.reasons.map((r) => (
-            <Text key={r.code}>• {r.message}</Text>
-          ))}
-        </Card>
-      ) : null}
-      {CARE.get(p.id) ? <CareSection care={CARE.get(p.id)!} /> : null}
+      {fit && cond ? <FitCard fit={fit} stats={fitStats(fit, p, cond, filters)} place={site?.place?.city} /> : <FitLocked />}
+      <ToxicityNote plant={p} banner />
+
+      <FactBlock title="Ses besoins" facts={needs} />
+      <FactBlock title="Son portrait" facts={portrait} />
+
+      <H>Calendrier</H>
+      <SeasonStrip rows={season} current={new Date().getMonth() + 1}>
+        <Muted>{planting.method}{planting.note ? `. ${planting.note}` : ''}</Muted>
+      </SeasonStrip>
+
+      {CARE.get(p.id) ? <CareSection care={CARE.get(p.id)!} omit={toxReasons(p)} /> : null}
 
       {ranked.known.length ? (
         <>
-          <H>Associations connues ({ranked.known.length})</H>
-          <Muted>Documentées pour cette plante précise.</Muted>
-          <View>
-            {ranked.known.map(({ plant: o, edge: e }) => (
-              <PlantLink key={o.id} plant={o}>
-                <Text style={link}>{o.common}</Text>
-                <Text style={{ color: C.muted }}>
-                  {e.mechanism.includes(`(${CONF[e.confidence]})`) ? e.mechanism : `${e.mechanism} (${CONF[e.confidence]})`}
-                </Text>
-              </PlantLink>
-            ))}
-          </View>
+          <H>Associations connues</H>
+          <LinkBlock
+            title="Documentées pour cette plante"
+            count={ranked.known.length}
+            items={ranked.known.map(({ plant: o, edge: e }) => ({ plant: o, sub: e.mechanism.includes(`(${CONF[e.confidence]})`) ? e.mechanism : `${e.mechanism} (${CONF[e.confidence]})` }))}
+          />
         </>
       ) : null}
       {ranked.antagonists.length ? (
         <>
-          <H>À éviter ({ranked.antagonists.length})</H>
-          <Muted>Associations déconseillées : concurrence, maladies partagées, substances qui gênent la croissance.</Muted>
-          <View>
-            {avoidKnown.map(({ plant: o, edge: e }) => (
-              <PlantLink key={o.id} plant={o}>
-                <Text style={[link, { color: C.bad, textDecorationColor: C.bad }]}>{o.common}</Text>
-                <Text style={{ color: C.bad }}>{e.mechanism}</Text>
-              </PlantLink>
-            ))}
-          </View>
+          <H>À éviter</H>
+          <Muted>Concurrence, maladies partagées, substances qui gênent la croissance.</Muted>
+          {avoidKnown.length ? <LinkBlock tone="bad" title="Déconseillées" count={avoidKnown.length} items={avoidKnown.map(({ plant: o, edge: e }) => ({ plant: o, sub: e.mechanism }))} /> : null}
           {avoidGroups.map(([mechanism, entries]) => {
             const key = `avoid:${mechanism}`;
             const n = shown[key] ?? GROUP_SHOWN;
             return (
-              <View key={key} style={{ gap: 2 }}>
-                <Text style={{ fontWeight: '800', fontSize: 17, color: C.bad }}>
-                  {mechanism.charAt(0).toUpperCase() + mechanism.slice(1)} <Text style={{ color: C.muted, fontWeight: '500' }}>· {entries.length.toLocaleString('fr-FR')}</Text>
-                </Text>
-                {entries.slice(0, n).map(({ plant: o }) => (
-                  <PlantLink key={o.id} plant={o}>
-                    <Text style={[link, { color: C.bad, textDecorationColor: C.bad }]}>{o.common}</Text>
-                    <Text style={{ color: C.muted }}>{o.common !== o.latin ? o.latin : STRATUM_LABEL_FR[o.strata[0]]}</Text>
-                  </PlantLink>
-                ))}
-                {entries.length > n ? (
-                  <Pressable onPress={() => setShown({ ...shown, [key]: n + 20 })} accessibilityRole="button" style={{ paddingVertical: 8 }}>
-                    <Text style={{ fontWeight: '700', fontSize: 15 }}>Voir {Math.min(20, entries.length - n)} de plus</Text>
-                  </Pressable>
-                ) : null}
-              </View>
+              <LinkBlock
+                key={key}
+                tone="bad"
+                info={CAUSES[mechanism]}
+                title={mechanism.charAt(0).toUpperCase() + mechanism.slice(1)}
+                count={entries.length}
+                items={entries.slice(0, n).map(({ plant: o }) => ({ plant: o, sub: o.common !== o.latin ? o.latin : STRATUM_LABEL_FR[o.strata[0]] }))}
+                more={entries.length > n ? { label: `Voir ${Math.min(20, entries.length - n)} de plus`, onPress: () => setShown({ ...shown, [key]: n + 20 }) } : undefined}
+              />
             );
           })}
         </>
@@ -165,22 +156,13 @@ export default function PlantSheet() {
           {ranked.groups.map((g) => {
             const n = shown[g.mechanism] ?? GROUP_SHOWN;
             return (
-              <View key={g.mechanism} style={{ gap: 2 }}>
-                <Text style={{ fontWeight: '800', fontSize: 17 }}>
-                  {groupTitle(g.mechanism, g.entries[0].plant)} <Text style={{ color: C.muted, fontWeight: '500' }}>· {g.entries.length.toLocaleString('fr-FR')}</Text>
-                </Text>
-                {g.entries.slice(0, n).map(({ plant: o }) => (
-                  <PlantLink key={o.id} plant={o}>
-                    <Text style={link}>{o.common}</Text>
-                    <Text style={{ color: C.muted }}>{o.common !== o.latin ? o.latin : STRATUM_LABEL_FR[o.strata[0]]}</Text>
-                  </PlantLink>
-                ))}
-                {g.entries.length > n ? (
-                  <Pressable onPress={() => setShown({ ...shown, [g.mechanism]: n + 20 })} accessibilityRole="button" style={{ paddingVertical: 8 }}>
-                    <Text style={{ fontWeight: '700', fontSize: 15 }}>Voir {Math.min(20, g.entries.length - n)} de plus</Text>
-                  </Pressable>
-                ) : null}
-              </View>
+              <LinkBlock
+                key={g.mechanism}
+                title={groupTitle(g.mechanism, g.entries[0].plant)}
+                count={g.entries.length}
+                items={g.entries.slice(0, n).map(({ plant: o }) => ({ plant: o, sub: o.common !== o.latin ? o.latin : STRATUM_LABEL_FR[o.strata[0]] }))}
+                more={g.entries.length > n ? { label: `Voir ${Math.min(20, g.entries.length - n)} de plus`, onPress: () => setShown({ ...shown, [g.mechanism]: n + 20 }) } : undefined}
+              />
             );
           })}
         </>
@@ -202,19 +184,10 @@ function sourceLabel(source: string): string {
   return source;
 }
 
-const link = { fontWeight: '700' as const, fontSize: 16, textDecorationLine: 'underline' as const };
 
-/** Ligne cliquable (vignette + nom + raison) qui ouvre la fiche d'une autre plante. */
-function PlantLink({ plant, children }: { plant: Plant; children: React.ReactNode }) {
-  return (
-    <Pressable
-      onPress={() => router.push({ pathname: '/plante/[id]', params: { id: plant.id } })}
-      accessibilityRole="link"
-      accessibilityLabel={`Fiche : ${plant.common}`}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6, opacity: pressed ? 0.5 : 1 })}
-    >
-      <PlantThumb plant={plant} size={44} />
-      <View style={{ flex: 1 }}>{children}</View>
-    </Pressable>
-  );
+/** Raisons de risque de la pharmacopée qui reprennent la toxicité de la plante (déjà affichée en haut de la fiche). */
+function toxReasons(p: Plant): string[] {
+  const t = toxicityInfo(p);
+  if (!t) return [];
+  return t.level === 'danger' ? [`plante toxique${t.text ? ` (${t.text})` : ''}`] : t.text ? [t.text] : [];
 }

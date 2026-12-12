@@ -78,6 +78,8 @@ export function Chip({ label, active, onPress, onCard }: { label: string; active
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected: !!active }}
+      // Puce plus compacte : la zone touchable reste d'au moins 44 px de haut.
+      hitSlop={6}
       style={[s.chip, onCard && { backgroundColor: '#FFFFFF' }, active && { backgroundColor: bg }]}
     >
       <Text style={[s.chipText, active && { color: text }]}>{label}</Text>
@@ -156,8 +158,8 @@ const s = StyleSheet.create({
   smallBtn: { minHeight: 40, borderRadius: 20, borderWidth: 2, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#fff' },
   smallBtnText: { fontFamily: F.bold, fontSize: 14 },
   btnText: { fontFamily: F.bold, fontSize: 17 },
-  chip: { minHeight: 40, paddingHorizontal: 14, borderRadius: 14, backgroundColor: HOME.cardBg, justifyContent: 'center' },
-  chipText: { fontFamily: F.semibold, fontSize: 15, color: HOME.ink },
+  chip: { minHeight: 32, paddingHorizontal: 11, borderRadius: 10, backgroundColor: HOME.cardBg, justifyContent: 'center' },
+  chipText: { fontFamily: F.semibold, fontSize: 13.5, color: HOME.ink },
   card: { backgroundColor: HOME.cardBg, borderRadius: 20, padding: 16, gap: 8, ...SHADOW.card },
   h: { fontFamily: F.bold, fontSize: 20, color: HOME.ink },
   muted: { fontFamily: F.medium, fontSize: 14, lineHeight: 20, color: HOME.muted },

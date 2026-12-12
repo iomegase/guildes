@@ -73,9 +73,31 @@ export type EvidenceLevel = 'E0' | 'E1' | 'E2' | 'E3' | 'E4' | 'E5';
 /** R0 non évalué ; R2 précautions ; R3 risque élevé. R1 n'est jamais attribué sans source. */
 export type RiskLevel = 'R0' | 'R1' | 'R2' | 'R3' | 'R4';
 
+/** Partie de la plante employée comme remède. */
+export type PlantPart = 'root' | 'rhizome' | 'bulb' | 'bark' | 'wood' | 'stem' | 'leaf' | 'flower' | 'fruit' | 'peel' | 'seed' | 'aerial' | 'resin' | 'whole';
+
+export const PART_LABEL_FR: Record<PlantPart, string> = {
+  root: 'racine',
+  rhizome: 'rhizome',
+  bulb: 'bulbe',
+  bark: 'écorce',
+  wood: 'bois',
+  stem: 'tige',
+  leaf: 'feuille',
+  flower: 'fleur',
+  fruit: 'fruit',
+  peel: 'écorce du fruit',
+  seed: 'graine',
+  aerial: 'parties aériennes',
+  resin: 'résine',
+  whole: 'plante entière',
+};
+
 export interface CareData {
   plantId: string;
   uses: CareUse[];
+  /** Parties employées, quand une source les précise (absent sinon). */
+  parts?: PlantPart[];
   tcm?: TcmInfo;
   /** Espèce avec une monographie européenne (EMA/HMPC). */
   ema?: boolean;

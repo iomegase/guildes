@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, resolve } from 'node:path';
 import { DATA_VERSION, FOOD, PAIRS, PLANTS as CURATED, RULES, SUPPLIERS } from '../src';
 import { estimateFood } from '../src/food-estimate';
-import { markMedicinal, MEDICINAL_EMA } from '../src/medicinal';
+import { markMedicinal, MEDICINAL_EMA, partsFromPermapeople, partsFromPharmaName } from '../src/medicinal';
 import { toxicityInfo, type CareData } from '@guildes/engine';
 import { binomial, DEFAULT_PROVENANCE, isPlantOverlay, mergePlants, type PlantOverlay } from '../src/merge';
 
@@ -127,6 +127,15 @@ if (existsSync(pharmaPath)) {
     items: Record<string, { uses: CareData['uses']; risks: { level: 'R2' | 'R3'; reason: string }[]; tcm?: CareData['tcm'] }>;
   };
   const ema = new Set(MEDICINAL_EMA.map((x) => x.toLowerCase()));
+  // Parties médicinales renseignées par Permapeople (champ « Medicinal parts », rare).
+  const ppParts = new Map<string, string>();
+  const ppRaw = resolve(importsDir, 'permapeople/raw.json');
+  if (existsSync(ppRaw)) {
+    for (const r of JSON.parse(readFileSync(ppRaw, 'utf8')) as { scientific_name?: string; data?: { key: string; value: string }[] }[]) {
+      const v = r.data?.find((d) => d.key === 'Medicinal parts')?.value;
+      if (v && r.scientific_name) ppParts.set(binomial(r.scientific_name), v);
+    }
+  }
   const care: Record<string, CareData> = {};
   for (const p of PLANTS) {
     const key = binomial(p.latin);
@@ -146,11 +155,12 @@ if (existsSync(pharmaPath)) {
     if (it?.uses.length) src.push(sources.duke);
     if (it?.tcm) src.push(sources.tcm);
     if (isEma) src.push('Monographies de plantes médicinales de l’Union européenne (EMA/HMPC)');
-    care[p.id] = { plantId: p.id, uses: it?.uses ?? [], ...(it?.tcm ? { tcm: it.tcm } : {}), ...(isEma ? { ema: true } : {}), evidence: 'E1', risk, riskReasons: reasons, sources: src };
+    const parts = [...new Set([...partsFromPharmaName(it?.tcm?.pharmaName ?? ''), ...partsFromPermapeople(ppParts.get(key) ?? '')])];
+    care[p.id] = { plantId: p.id, uses: it?.uses ?? [], ...(parts.length ? { parts } : {}), ...(it?.tcm ? { tcm: it.tcm } : {}), ...(isEma ? { ema: true } : {}), evidence: 'E1', risk, riskReasons: reasons, sources: src };
   }
   writeFileSync(resolve(root, 'apps/mobile/assets/data/pharmacopeia.json'), JSON.stringify({ version: DATA_VERSION, care }));
   const n = Object.values(care);
-  console.log(`Pharmacopées : ${n.length} plantes (${n.filter((c) => c.tcm).length} en médecine chinoise, ${n.filter((c) => c.risk === 'R3').length} à risque élevé)`);
+  console.log(`Pharmacopées : ${n.length} plantes (${n.filter((c) => c.parts).length} avec parties utilisées, ${n.filter((c) => c.tcm).length} en médecine chinoise, ${n.filter((c) => c.risk === 'R3').length} à risque élevé)`);
 }
 
 const q = (v: unknown): string => {

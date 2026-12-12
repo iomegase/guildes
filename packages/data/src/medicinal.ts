@@ -1,4 +1,4 @@
-import type { Plant } from '@guildes/engine';
+import type { Plant, PlantPart } from '@guildes/engine';
 import { binomial } from './merge';
 
 /**
@@ -49,4 +49,30 @@ export function markMedicinal(plants: Plant[], binomials: Iterable<string>): num
     if (fn || cat) n++;
   }
   return n;
+}
+
+// Noms pharmaceutiques latins (pharmacopée chinoise) : la partie employée est un des mots du nom (« Fructus Lycii »).
+const LATIN_PART: Record<string, PlantPart> = {
+  radix: 'root', rhizoma: 'rhizome', bulbus: 'bulb', cortex: 'bark', lignum: 'wood', caulis: 'stem', ramulus: 'stem',
+  folium: 'leaf', flos: 'flower', spica: 'flower', fructus: 'fruit', pericarpium: 'peel', semen: 'seed', herba: 'aerial', resina: 'resin',
+};
+
+// Champ « Medicinal parts » de Permapeople (anglais, séparé par des virgules).
+const EN_PART: Record<string, PlantPart> = {
+  root: 'root', roots: 'root', rhizome: 'rhizome', rhizomes: 'rhizome', bulb: 'bulb', bulbs: 'bulb', bark: 'bark', wood: 'wood',
+  stem: 'stem', stems: 'stem', leaf: 'leaf', leaves: 'leaf', flower: 'flower', flowers: 'flower', fruit: 'fruit', fruits: 'fruit',
+  seed: 'seed', seeds: 'seed', resin: 'resin', 'whole plant': 'whole',
+};
+
+const uniq = <T>(xs: T[]) => [...new Set(xs)];
+
+export function partsFromPharmaName(name: string): PlantPart[] {
+  return uniq(name.toLowerCase().split(/\s+/).flatMap((w) => (LATIN_PART[w] ? [LATIN_PART[w]] : [])));
+}
+
+export function partsFromPermapeople(value: string): PlantPart[] {
+  return uniq(value.split(',').flatMap((w) => {
+    const p = EN_PART[w.trim().toLowerCase()];
+    return p ? [p] : [];
+  }));
 }

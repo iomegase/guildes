@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Plant } from '@guildes/engine';
-import { markMedicinal } from '../src/medicinal';
+import { markMedicinal, partsFromPermapeople, partsFromPharmaName } from '../src/medicinal';
 
 const mk = (latin: string, functions: Plant['functions'] = []) => ({ id: latin, latin, functions, categories: [] }) as unknown as Plant;
 
@@ -25,5 +25,27 @@ describe('markMedicinal : la fonction « médicinale » suit la pharmacopée', (
     const ps = [mk('Symphytum officinale', ['MEDICINAL'])];
     expect(markMedicinal(ps, ['Symphytum officinale'])).toBe(1);
     expect(ps[0].categories).toEqual(['PPAM']);
+  });
+});
+
+describe('parties utilisées', () => {
+  it('lit la partie dans le nom pharmaceutique latin (médecine chinoise)', () => {
+    expect(partsFromPharmaName('Fructus Lycii')).toEqual(['fruit']);
+    expect(partsFromPharmaName('Radix Puerariae Lobatae')).toEqual(['root']);
+    expect(partsFromPharmaName('Semen Armeniacae Amarum')).toEqual(['seed']);
+    expect(partsFromPharmaName('Rhizoma Gastrodiae')).toEqual(['rhizome']);
+    expect(partsFromPharmaName('Cortex Moutan')).toEqual(['bark']);
+    expect(partsFromPharmaName('Herba Epimedii')).toEqual(['aerial']);
+    expect(partsFromPharmaName('Bulbus Lilii')).toEqual(['bulb']);
+    expect(partsFromPharmaName('Caulis Trachelospermi')).toEqual(['stem']);
+    expect(partsFromPharmaName('Spica Prunellae')).toEqual(['flower']);
+    expect(partsFromPharmaName('Mori Folium')).toEqual(['leaf']);
+    expect(partsFromPharmaName('Lycii')).toEqual([]);
+  });
+
+  it('lit le champ « Medicinal parts » de Permapeople', () => {
+    expect(partsFromPermapeople('Roots, Leaves')).toEqual(['root', 'leaf']);
+    expect(partsFromPermapeople('Fruit, Bulb, Stems, Bark, Seed')).toEqual(['fruit', 'bulb', 'stem', 'bark', 'seed']);
+    expect(partsFromPermapeople('Flowers, whole plant, Inconnu')).toEqual(['flower', 'whole']);
   });
 });

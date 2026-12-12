@@ -176,13 +176,16 @@ export const RULES: RelationRule[] = [
   { from: { stratum: 'CLIMBER', lifecycle: 'PERENNIAL' }, to: { woody: true }, type: 'COMPANION', strength: 1, confidence: 'OBSERVED', mechanism: 'support pour grimpante' },
   { from: { family: 'Brassicaceae', category: 'LEGUME' }, to: { family: 'Lamiaceae', fn: 'AROMATIC' }, type: 'COMPANION', strength: 1, confidence: 'TRADITIONAL', mechanism: 'aromatiques répulsives (piéride, altise)' },
   // Antagonismes
-  { from: { genus: 'Juglans' }, to: { family: 'Solanaceae' }, type: 'ANTAGONIST', strength: 3, confidence: 'SCIENTIFIC', mechanism: 'juglone (allélopathie du noyer)' },
-  { from: { genus: 'Juglans' }, to: { family: 'Ericaceae' }, type: 'ANTAGONIST', strength: 2, confidence: 'SCIENTIFIC', mechanism: 'juglone (allélopathie du noyer)' },
-  { from: { genus: 'Juglans' }, to: { genus: 'Malus' }, type: 'ANTAGONIST', strength: 2, confidence: 'SCIENTIFIC', mechanism: 'juglone (allélopathie du noyer)' },
-  { from: { genus: 'Juglans' }, to: { genus: 'Pyrus' }, type: 'ANTAGONIST', strength: 1, confidence: 'OBSERVED', mechanism: 'juglone (sensibilité modérée)' },
-  { from: { genus: 'Allium' }, to: { family: 'Fabaceae', category: 'LEGUME' }, type: 'ANTAGONIST', strength: 2, confidence: 'TRADITIONAL', mechanism: 'les alliacées gênent les légumineuses (tradition)' },
+  // Juglone (revue 12/2026) : listes de plantes sensibles fondées sur l'observation (UW-Madison Extension) ; rôle exact
+  // de la juglone contesté (University of Maryland Extension, 2023) → niveau « observé ». Poirier absent des listes : retiré.
+  { from: { genus: 'Juglans' }, to: { family: 'Solanaceae' }, type: 'ANTAGONIST', strength: 3, confidence: 'OBSERVED', mechanism: 'juglone (allélopathie du noyer)' },
+  { from: { genus: 'Juglans' }, to: { family: 'Ericaceae' }, type: 'ANTAGONIST', strength: 2, confidence: 'OBSERVED', mechanism: 'juglone (allélopathie du noyer)' },
+  { from: { genus: 'Juglans' }, to: { genus: 'Malus' }, type: 'ANTAGONIST', strength: 2, confidence: 'OBSERVED', mechanism: 'juglone (allélopathie du noyer)' },
+  // Alliacées → légumineuses : retiré (12/2026), aucune étude trouvée, seulement des tableaux de compagnonnage non sourcés.
+  // Fenouil : effet sur la germination en laboratoire, preuves de terrain faibles (ask.extension.org).
   { from: { genus: 'Foeniculum' }, to: { category: 'LEGUME' }, type: 'ANTAGONIST', strength: 1, confidence: 'TRADITIONAL', mechanism: 'allélopathie du fenouil' },
-  { from: { id: 'absinthe' }, to: { stratum: 'HERBACEOUS' }, type: 'ANTAGONIST', strength: 1, confidence: 'TRADITIONAL', mechanism: 'allélopathie de l’absinthe' },
+  // Absinthe : extraits qui freinent la germination en laboratoire ; restreint aux légumes (semés), plus à toutes les herbacées.
+  { from: { id: 'absinthe' }, to: { category: 'LEGUME' }, type: 'ANTAGONIST', strength: 1, confidence: 'TRADITIONAL', mechanism: 'allélopathie de l’absinthe' },
   { from: { id: 'topinambour' }, to: { stratum: 'HERBACEOUS' }, type: 'ANTAGONIST', strength: 1, confidence: 'OBSERVED', mechanism: 'concurrence (envahissant)' },
   { from: { id: 'menthe-poivree' }, to: { stratum: 'GROUNDCOVER' }, type: 'ANTAGONIST', strength: 1, confidence: 'OBSERVED', mechanism: 'concurrence (envahissant)' },
   { from: { id: 'menthe-verte' }, to: { stratum: 'GROUNDCOVER' }, type: 'ANTAGONIST', strength: 1, confidence: 'OBSERVED', mechanism: 'concurrence (envahissant)' },
